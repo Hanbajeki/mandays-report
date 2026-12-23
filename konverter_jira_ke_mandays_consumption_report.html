@@ -1,0 +1,2901 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Konverter Jira ke Mandays Consumption Report</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- PapaParse for CSV Parsing (with native JS fallback if blocked) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- ExcelJS for XLSX Generation with Styling, Merges & Formulas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+    <!-- html2pdf.js for Timesheet PDF download -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- jsPDF + AutoTable for crisp, multi-page vector Mandays PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7fb;
+        }
+        .drop-zone-active {
+            border-color: #1d4ed8 !important;
+            background-color: #eff6ff !important;
+        }
+        .table-container::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Print / Download PDF Styling */
+        @media print {
+            @page {
+                size: A4 landscape;
+                margin: 8mm;
+            }
+            body {
+                background: #ffffff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            header, footer, #toast, .print-hidden,
+            main > div:first-of-type {
+                display: none !important;
+            }
+            main {
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            #previewSection {
+                display: block !important;
+            }
+            #previewPanelTimesheet > div,
+            #previewPanelMandays > div {
+                border: none !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+                min-width: 0 !important;
+                width: 100% !important;
+            }
+            .table-container {
+                max-height: none !important;
+                overflow: visible !important;
+            }
+            table, th, td {
+                border-color: #000000 !important;
+            }
+            .inline-date-input {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/10 p-2.5 rounded-xl border border-white/20">
+                    <svg class="w-7 h-7 text-blue-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Jira ke Mandays Consumption Report</h1>
+                    <p class="text-blue-200 text-xs sm:text-sm">Konverter CSV Jira ke Template Excel Resmi (37 Kolom A–AK)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full text-xs font-medium text-blue-100 border border-white/15">
+                <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+                <span>100% Proses Lokal di Browser</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow w-full space-y-6">
+
+        <!-- Toast Notification -->
+        <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 transition-all duration-300">
+            <span id="toast-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+            <span id="toast-message" class="text-sm font-medium"></span>
+        </div>
+
+        <!-- Step 1 & 2 Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- Left Column: Upload CSV / Paste CSV -->
+            <div class="lg:col-span-5 space-y-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+                            <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold">1</span>
+                            Input Data CSV Jira
+                        </h2>
+                        <!-- Mode Tabs -->
+                        <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+                            <button id="tabUpload" type="button" class="px-2.5 py-1 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer">
+                                Upload File
+                            </button>
+                            <button id="tabPaste" type="button" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                                Paste CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Panel: Upload File -->
+                    <div id="panelUpload">
+                        <label for="csvFile" id="dropZone" class="block border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-blue-500 hover:bg-blue-50/40 transition cursor-pointer">
+                            <input type="file" id="csvFile" accept=".csv,text/csv,*/*" class="sr-only" />
+                            <div class="mx-auto w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mb-3">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                </svg>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-700">Klik di sini untuk pilih file CSV</p>
+                            <p class="text-xs text-slate-500 mt-1">atau tarik & lepas file ke kotak ini</p>
+                            <p class="text-[11px] text-slate-400 mt-3">Kolom: <code class="bg-slate-100 px-1 py-0.5 rounded">Issue key</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Summary</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Status</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Created</code></p>
+                        </label>
+                    </div>
+
+                    <!-- Panel: Paste CSV Text -->
+                    <div id="panelPaste" class="hidden space-y-2.5">
+                        <textarea id="csvPasteArea" rows="6" placeholder="Tempel (paste) isi file CSV Jira Anda di sini (termasuk baris header)...&#10;Contoh:&#10;Issue key,Summary,Status,Created&#10;BATB-1234,Perbaikan laporan SAP,DONE,26/Nov/26 09:00 AM" class="w-full text-xs font-mono p-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-y"></textarea>
+                        <button id="processPasteBtn" type="button" class="w-full inline-flex items-center justify-center gap-2 bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                            Proses Data CSV
+                        </button>
+                    </div>
+
+                    <!-- Live Upload Status Feedback -->
+                    <div id="uploadStatus" class="hidden mt-3 p-3 rounded-xl border text-xs flex items-start justify-between gap-2">
+                        <div class="flex items-start gap-2 overflow-hidden">
+                            <span id="statusDot" class="w-2 h-2 rounded-full mt-1 shrink-0"></span>
+                            <div class="min-w-0">
+                                <p id="statusTitle" class="font-semibold break-words"></p>
+                                <p id="statusDetail" class="opacity-80 mt-0.5"></p>
+                            </div>
+                        </div>
+                        <button id="clearFileBtn" type="button" class="p-1 rounded-lg hover:bg-white/70 transition shrink-0 cursor-pointer" title="Hapus data">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Info Box -->
+                <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-xs text-blue-900 space-y-1.5">
+                    <div class="font-semibold flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        Catatan Template Excel (37 Kolom A–AK)
+                    </div>
+                    <ul class="list-disc pl-5 space-y-1 text-blue-800">
+                        <li>Menghasilkan <strong>2 sheet</strong>: <code class="bg-white/70 px-1 rounded">PERHITUNGAN LEMBAR KERJA</code> (Timesheet) dan <code class="bg-white/70 px-1 rounded">MANDAYS CONSUMPTION REPORT</code>.</li>
+                        <li>Data dikelompokkan & diurutkan kronologis berdasarkan <strong>Created</strong>.</li>
+                        <li>Ukuran kolom, tinggi baris, & skala cetak otomatis disesuaikan agar rapi saat dicetak (<em>Landscape A4 Fit to 1 Page Wide</em>).</li>
+                        <li>Jika <strong>Upload File</strong> dibatasi di jendela Preview, gunakan tab <strong>Paste CSV</strong>.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Right Column: Header Configuration Form -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <h2 class="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                    <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold">2</span>
+                    Konfigurasi Header Laporan
+                </h2>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="companyName" class="block text-xs font-medium text-slate-600 mb-1">Company Name</label>
+                        <input type="text" id="companyName" value="PT Pesonna Optima Jasa" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="clientSite" class="block text-xs font-medium text-slate-600 mb-1">Client Site</label>
+                        <input type="text" id="clientSite" value="Divisi Pengembangan Aplikasi TI - PT Pegadaian" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="workUnit" class="block text-xs font-medium text-slate-600 mb-1">Work Unit</label>
+                        <input type="text" id="workUnit" value="Dept. IT Bussines Analyst" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="deptHeadName" class="block text-xs font-medium text-slate-600 mb-1">Dept. Head Name</label>
+                        <input type="text" id="deptHeadName" value="Andhar Setiawan" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="supervisor" class="block text-xs font-medium text-slate-600 mb-1">Supervisor</label>
+                        <input type="text" id="supervisor" value="Sucia Ningrum" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="squad" class="block text-xs font-medium text-slate-600 mb-1">Squad</label>
+                        <input type="text" id="squad" value="SQUAD SAP" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="employeeName" class="block text-xs font-medium text-slate-600 mb-1">Employee Name</label>
+                        <input type="text" id="employeeName" value="Hani H Bajeki" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="employeeNo" class="block text-xs font-medium text-slate-600 mb-1">Employee No.</label>
+                        <input type="text" id="employeeNo" value="POJ42050170" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label for="monthFrom" class="block text-xs font-medium text-slate-600 mb-1">Start Month (FROM)</label>
+                        <input type="text" id="monthFrom" value="NOVEMBER" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none uppercase">
+                    </div>
+                    <div>
+                        <label for="monthTo" class="block text-xs font-medium text-slate-600 mb-1">End Month (TO)</label>
+                        <input type="text" id="monthTo" value="DESEMBER" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none uppercase">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="excelDateFormat" class="block text-xs font-medium text-slate-600 mb-1">Format Tanggal di Excel</label>
+                        <select id="excelDateFormat" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                            <option value="dd-mmm-yy" selected>dd-mmm-yy (contoh: 26-Nov-26)</option>
+                            <option value="dd/mm/yyyy">dd/mm/yyyy (contoh: 26/11/2026)</option>
+                            <option value="dd-mmmm-yyyy">dd-mmmm-yyyy (contoh: 26-November-2026)</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="signDate" class="block text-xs font-medium text-slate-600 mb-1">Signature Date</label>
+                        <input type="text" id="signDate" value="Date  25/DESEMBER/ 2026" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="jiraUrlPrefix" class="block text-xs font-medium text-slate-600 mb-1">Jira Base URL Prefix (Opsional, untuk hyperlink aktif)</label>
+                        <input type="url" id="jiraUrlPrefix" placeholder="Contoh: https://jira-kantor.atlassian.net/browse/" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <!-- Custom Logo Uploaders -->
+                    <div class="sm:col-span-2 pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="logoLeftInput" class="block text-xs font-medium text-slate-600 mb-1">Upload Logo Kiri (Pegadaian - PNG/JPG)</label>
+                            <input type="file" id="logoLeftInput" accept="image/png,image/jpeg,image/webp" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer border border-slate-300 rounded-lg p-1 bg-white">
+                        </div>
+                        <div>
+                            <label for="logoRightInput" class="block text-xs font-medium text-slate-600 mb-1">Upload Logo Kanan (POJ - PNG/JPG)</label>
+                            <input type="file" id="logoRightInput" accept="image/png,image/jpeg,image/webp" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer border border-slate-300 rounded-lg p-1 bg-white">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Preview & Statistics Section -->
+        <div id="previewSection" class="hidden space-y-5">
+
+            <!-- KPI Cards -->
+            <div class="print-hidden grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center gap-4">
+                    <div class="bg-blue-100 text-blue-700 p-3 rounded-xl">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Tiket</p>
+                        <p id="statTickets" class="text-2xl font-bold text-slate-900">0</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center gap-4">
+                    <div class="bg-indigo-100 text-indigo-700 p-3 rounded-xl">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Mandays</p>
+                        <p id="statMandays" class="text-2xl font-bold text-slate-900">0</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center gap-4">
+                    <div class="bg-emerald-100 text-emerald-700 p-3 rounded-xl">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Jam (× 8)</p>
+                        <p id="statHours" class="text-2xl font-bold text-slate-900">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filter & Preview Table Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <!-- Date Range Filter Bar -->
+                <div class="print-hidden p-4 border-b border-slate-200 bg-blue-50/60 space-y-3">
+                    <div class="flex flex-col lg:flex-row lg:items-end gap-3 justify-between">
+                        <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 flex-grow">
+                            <div class="flex-1 max-w-xs">
+                                <label for="filterStartDate" class="block text-xs font-semibold text-slate-700 mb-1">Dari Tanggal (Start Date)</label>
+                                <input type="date" id="filterStartDate" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                            </div>
+                            <div class="flex-1 max-w-xs">
+                                <label for="filterEndDate" class="block text-xs font-semibold text-slate-700 mb-1">Sampai Tanggal (End Date)</label>
+                                <input type="date" id="filterEndDate" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                            </div>
+                            <button id="resetFilterBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+                                Reset ke Cutoff Jira
+                            </button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mr-1">Preset:</span>
+                            <button id="presetCutoffBtn" type="button" class="px-3 py-1.5 text-xs font-semibold text-blue-700 bg-white border border-blue-200 rounded-lg hover:bg-blue-100 transition cursor-pointer">
+                                Cutoff 26–25 (Dari Jira)
+                            </button>
+                            <button id="presetAllCsvBtn" type="button" class="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+                                Semua Tanggal CSV
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-blue-200/70">
+                        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                            <input type="checkbox" id="includeWeekdaysToggle" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                            <span>Tampilkan semua hari kerja dalam range (termasuk yang tidak ada tiket)</span>
+                        </label>
+                        <p class="text-[11px] text-slate-500">Ubah tanggal langsung di kolom <strong>Date</strong> pada tabel di bawah jika diperlukan.</p>
+                    </div>
+                </div>
+
+                <!-- Action Header -->
+                <div class="print-hidden p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/70">
+                    <div class="space-y-2">
+                        <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+                            <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold">3</span>
+                            Pratinjau Laporan Excel
+                        </h2>
+                        <div class="inline-flex flex-nowrap rounded-lg bg-slate-200/80 p-0.5 text-xs font-semibold overflow-x-auto max-w-full">
+                            <button id="previewTabTimesheet" type="button" class="px-3 py-1.5 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer whitespace-nowrap">
+                                Perhitungan Lembar Kerja (Timesheet)
+                            </button>
+                            <button id="previewTabMandays" type="button" class="px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap">
+                                Mandays Consumption Report
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="downloadPdfBtn" type="button" class="inline-flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-semibold text-sm px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                            </svg>
+                            Download PDF
+                        </button>
+                        <button id="downloadExcelBtn" type="button" class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-sm px-5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Download Excel (.xlsx)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel 1: Perhitungan Lembar Kerja (Timesheet) -->
+                <div id="previewPanelTimesheet" class="p-4 sm:p-6 space-y-4 bg-white overflow-x-auto">
+                    <div class="min-w-[820px] border border-slate-200 rounded-xl p-5 bg-white shadow-sm space-y-4">
+                        <!-- Top Header with Logos -->
+                        <div class="flex items-center justify-between gap-4 pb-2">
+                            <div id="tsLogoLeftContainer" class="flex items-center gap-2 shrink-0">
+                                <svg width="215" height="52" viewBox="0 0 260 64" xmlns="http://www.w3.org/2000/svg">
+                                    <circle cx="24" cy="28" r="18" fill="#A2C617"/>
+                                    <circle cx="44" cy="28" r="18" fill="#2BA84A" fill-opacity="0.9"/>
+                                    <circle cx="64" cy="28" r="18" fill="#009639"/>
+                                    <path d="M53 24 Q64 19 75 24 M54 24 L51 34 Q54 36 57 34 Z M74 24 L71 34 Q74 36 77 34 Z" stroke="#ffffff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <text x="90" y="34" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#004D40">Pegadaian</text>
+                                    <text x="91" y="48" font-family="Arial, sans-serif" font-size="9.5" font-weight="bold" fill="#2BA84A">Mengatasi Masalah Tanpa Masalah</text>
+                                </svg>
+                            </div>
+                            <div class="text-center flex-1">
+                                <h3 class="text-base sm:text-lg font-extrabold tracking-wide text-slate-900 uppercase">Rekapitulasi Perhitungan Lembar Kerja</h3>
+                                <p id="tsHeaderCompany" class="text-xs sm:text-sm font-bold text-slate-800">PT Pesonna Optima Jasa</p>
+                            </div>
+                            <div id="tsLogoRightContainer" class="flex items-center gap-2 shrink-0">
+                                <svg width="230" height="46" viewBox="0 0 320 64" xmlns="http://www.w3.org/2000/svg">
+                                    <rect x="8" y="8" width="10" height="44" fill="#0E7C0F"/>
+                                    <circle cx="33" cy="24" r="12" fill="#82E600"/>
+                                    <path d="M49 8 L49 34 A17 17 0 0 1 32 51 L21 51" fill="none" stroke="#0E7C0F" stroke-width="8.5" stroke-linecap="butt"/>
+                                    <text x="64" y="30" font-family="Arial Narrow, Arial, sans-serif" font-size="18" font-weight="bold" fill="#0E7C0F">PESONNA OPTIMA JASA</text>
+                                    <text x="64" y="48" font-family="Arial, sans-serif" font-size="15" font-style="italic" font-weight="500" fill="#0E7C0F">Solution &amp; Trust</text>
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- Metadata Grid -->
+                        <div class="grid grid-cols-2 gap-x-10 gap-y-1 text-xs text-slate-900 pb-2">
+                            <div class="space-y-1">
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Client Site</span><span class="px-1">:</span><span id="tsMetaClientSite" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Work Unit</span><span class="px-1">:</span><span id="tsMetaWorkUnit" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Dept. Head Name</span><span class="px-1">:</span><span id="tsMetaDeptHead" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Supervisor</span><span class="px-1">:</span><span id="tsMetaSupervisor" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Squad</span><span class="px-1">:</span><span id="tsMetaSquad" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Employee Name</span><span class="px-1">:</span><span id="tsMetaEmpName" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Employee Number</span><span class="px-1">:</span><span id="tsMetaEmpNo" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Month</span><span class="px-1">:</span><span class="flex-1 border-b border-slate-800 pb-0.5 font-bold flex justify-between"><span id="tsMetaMonthFrom"></span><span id="tsMetaMonthTo"></span></span></div>
+                            </div>
+                        </div>
+
+                        <!-- Timesheet Matrix Table -->
+                        <div class="table-container overflow-x-auto">
+                            <table id="timesheetPreviewTable" class="w-full text-[11px] border-collapse"></table>
+                        </div>
+                        <p class="text-[10px] italic text-center text-slate-700 border-b-2 border-slate-900 pb-2">
+                            Please write the corresponding alphabets (AL for Annual Leave, S for Sick Leave, C for Comp Off, etc) against the appropriate date.
+                        </p>
+
+                        <!-- RECAP, Signatures & Stamp Box -->
+                        <div class="grid grid-cols-12 gap-4 items-start pt-2">
+                            <div class="col-span-3">
+                                <table class="w-full text-[11px] border-collapse">
+                                    <thead>
+                                        <tr class="bg-[#D9E1F2] text-slate-900 font-bold">
+                                            <th class="border border-slate-900 px-2 py-1 text-left">RECAP</th>
+                                            <th class="border border-slate-900 px-2 py-1 text-center w-16">HOURS</th>
+                                            <th class="border border-slate-900 px-2 py-1 text-center w-14">Days</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="timesheetRecapBody"></tbody>
+                                </table>
+                            </div>
+                            <div class="col-span-7 text-center text-[11px] space-y-1 px-2">
+                                <p class="font-semibold text-left text-[10px]">I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD</p>
+                                <p class="font-bold text-left text-[10px]">FROM <span id="tsCertFrom">NOVEMBER</span> TO <span id="tsCertTo">DESEMBER</span></p>
+                                <div class="grid grid-cols-3 gap-0 pt-2">
+                                    <div class="flex flex-col justify-between">
+                                        <p class="font-bold">Employee</p>
+                                        <div class="h-14 border-b border-slate-900 flex items-end justify-end">
+                                            <span class="w-px h-3 bg-slate-900 block"></span>
+                                        </div>
+                                        <p id="tsSigEmpName" class="font-bold pt-1"></p>
+                                        <p id="tsSigEmpDate" class="text-[10px] text-slate-600"></p>
+                                    </div>
+                                    <div class="flex flex-col justify-between">
+                                        <p class="font-bold">Supervisor</p>
+                                        <div class="h-14 border-b border-slate-900 flex items-end justify-end">
+                                            <span class="w-px h-3 bg-slate-900 block"></span>
+                                        </div>
+                                        <p id="tsSigSupName" class="font-bold pt-1"></p>
+                                        <p id="tsSigSupDate" class="text-[10px] text-slate-600"></p>
+                                    </div>
+                                    <div class="flex flex-col justify-between">
+                                        <p class="font-bold">Departemen Head</p>
+                                        <div class="h-14 border-b border-slate-900"></div>
+                                        <p id="tsSigHeadName" class="font-bold pt-1"></p>
+                                        <p id="tsSigHeadDate" class="text-[10px] text-slate-600"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-span-2">
+                                <div class="w-full h-32 border border-slate-900 bg-white"></div>
+                            </div>
+                        </div>
+
+                        <!-- Footer Note -->
+                        <div class="flex items-start justify-between text-[10px] italic text-slate-700 pt-1">
+                            <div>
+                                <p class="underline">Please Email This Form Duly Signed To:</p>
+                                <p class="underline">Attn: The HR Departement</p>
+                            </div>
+                            <p>**Leave application <span class="font-semibold underline">must</span> be faxed with the timesheet!</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel 2: Mandays Table -->
+                <div id="previewPanelMandays" class="hidden p-4 sm:p-6 space-y-4 bg-white overflow-x-auto">
+                    <div class="min-w-[820px] border border-slate-200 rounded-xl p-5 bg-white shadow-sm space-y-4">
+                        <!-- Top Header with Logos (Synced with Timesheet Logos) -->
+                        <div class="flex items-center justify-between gap-4 pb-2">
+                            <div id="mdLogoLeftContainer" class="flex items-center gap-2 shrink-0">
+                                <svg width="215" height="52" viewBox="0 0 260 64" xmlns="http://www.w3.org/2000/svg">
+                                    <circle cx="24" cy="28" r="18" fill="#A2C617"/>
+                                    <circle cx="44" cy="28" r="18" fill="#2BA84A" fill-opacity="0.9"/>
+                                    <circle cx="64" cy="28" r="18" fill="#009639"/>
+                                    <path d="M53 24 Q64 19 75 24 M54 24 L51 34 Q54 36 57 34 Z M74 24 L71 34 Q74 36 77 34 Z" stroke="#ffffff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <text x="90" y="34" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#004D40">Pegadaian</text>
+                                    <text x="91" y="48" font-family="Arial, sans-serif" font-size="9.5" font-weight="bold" fill="#2BA84A">Mengatasi Masalah Tanpa Masalah</text>
+                                </svg>
+                            </div>
+                            <div class="text-center flex-1">
+                                <h3 class="text-base sm:text-lg font-extrabold tracking-wide text-slate-900 uppercase">Mandays Consumption Report</h3>
+                                <p id="mdHeaderCompany" class="text-xs sm:text-sm font-bold text-slate-800">PT Pesonna Optima Jasa</p>
+                            </div>
+                            <div id="mdLogoRightContainer" class="flex items-center gap-2 shrink-0">
+                                <svg width="230" height="46" viewBox="0 0 320 64" xmlns="http://www.w3.org/2000/svg">
+                                    <rect x="8" y="8" width="10" height="44" fill="#0E7C0F"/>
+                                    <circle cx="33" cy="24" r="12" fill="#82E600"/>
+                                    <path d="M49 8 L49 34 A17 17 0 0 1 32 51 L21 51" fill="none" stroke="#0E7C0F" stroke-width="8.5" stroke-linecap="butt"/>
+                                    <text x="64" y="30" font-family="Arial Narrow, Arial, sans-serif" font-size="18" font-weight="bold" fill="#0E7C0F">PESONNA OPTIMA JASA</text>
+                                    <text x="64" y="48" font-family="Arial, sans-serif" font-size="15" font-style="italic" font-weight="500" fill="#0E7C0F">Solution &amp; Trust</text>
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- Metadata Grid matching PDF -->
+                        <div class="grid grid-cols-2 gap-x-10 gap-y-1 text-xs text-slate-900 pb-2">
+                            <div class="space-y-1">
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Client Site</span><span class="px-1">:</span><span id="mdMetaClientSite" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Work Unit</span><span class="px-1">:</span><span id="mdMetaWorkUnit" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Dept. Head Name</span><span class="px-1">:</span><span id="mdMetaDeptHead" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Supervisor</span><span class="px-1">:</span><span id="mdMetaSupervisor" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Squad</span><span class="px-1">:</span><span id="mdMetaSquad" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Employee Name</span><span class="px-1">:</span><span id="mdMetaEmpName" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Employee No.</span><span class="px-1">:</span><span id="mdMetaEmpNo" class="flex-1 border-b border-slate-800 pb-0.5 truncate"></span></div>
+                                <div class="flex items-end"><span class="w-32 font-medium shrink-0">Month</span><span class="px-1">:</span><span class="flex-1 border-b border-slate-800 pb-0.5 font-bold flex justify-between"><span id="mdMetaMonthFrom"></span><span id="mdMetaMonthTo"></span></span></div>
+                            </div>
+                        </div>
+
+                        <!-- A. Regular Section -->
+                        <div class="space-y-1">
+                            <p class="text-xs font-bold text-slate-900">A. Regular</p>
+                            <div class="table-container overflow-x-auto max-h-[460px]">
+                                <table class="w-full text-[11px] border-collapse table-fixed">
+                                    <colgroup>
+                                        <col style="width: 4%;">
+                                        <col style="width: 12%;">
+                                        <col style="width: 34%;">
+                                        <col style="width: 9%;">
+                                        <col style="width: 22%;">
+                                        <col style="width: 10%;">
+                                        <col style="width: 9%;">
+                                    </colgroup>
+                                    <thead class="sticky top-0 z-10">
+                                        <tr class="bg-[#D9E1F2] text-slate-900 font-bold">
+                                            <th class="border border-slate-900 px-1.5 py-2 text-center">No.</th>
+                                            <th class="border border-slate-900 px-1.5 py-2 text-center">Date</th>
+                                            <th class="border border-slate-900 px-2 py-2 text-left">Description</th>
+                                            <th class="border border-slate-900 px-1.5 py-2 text-center leading-tight">Duration of<br>Work<br>(Mandays)</th>
+                                            <th class="border border-slate-900 px-1.5 py-2 text-center">JIRA's Link</th>
+                                            <th class="border border-slate-900 px-1.5 py-2 text-center leading-tight">CRF/G-Canvas<br>No.</th>
+                                            <th class="border border-slate-900 px-1.5 py-2 text-center">Ket.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="previewTableBody" class="bg-white"></tbody>
+                                    <tfoot>
+                                        <tr class="bg-[#D9E1F2] font-bold text-slate-900">
+                                            <td colspan="3" class="border border-slate-900 px-3 py-1.5 text-right">Total Mandays Reguler</td>
+                                            <td id="footTotalMandays" class="border border-slate-900 px-2 py-1.5 text-center">0</td>
+                                            <td colspan="3" class="border border-slate-900 px-2 py-1.5"></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- B. Overtime Section matching PDF -->
+                        <div class="space-y-1 pt-2">
+                            <p class="text-xs font-bold text-slate-900">B. Overtime</p>
+                            <table class="w-full text-[11px] border-collapse table-fixed">
+                                <colgroup>
+                                    <col style="width: 4%;">
+                                    <col style="width: 12%;">
+                                    <col style="width: 34%;">
+                                    <col style="width: 9%;">
+                                    <col style="width: 22%;">
+                                    <col style="width: 10%;">
+                                    <col style="width: 9%;">
+                                </colgroup>
+                                <thead>
+                                    <tr class="bg-[#D9E1F2] text-slate-900 font-bold">
+                                        <th class="border border-slate-900 px-1.5 py-1.5 text-center">No.</th>
+                                        <th class="border border-slate-900 px-1.5 py-1.5 text-center">Date</th>
+                                        <th class="border border-slate-900 px-2 py-1.5 text-left">Description</th>
+                                        <th class="border border-slate-900 px-1.5 py-1.5 text-center leading-tight">Duration of<br>Work<br>(Hours)</th>
+                                        <th class="border border-slate-900 px-1.5 py-1.5 text-center">JIRA's Link</th>
+                                        <th class="border border-slate-900 px-1.5 py-1.5 text-center leading-tight">CRF/G-Canvas<br>No.</th>
+                                        <th class="border border-slate-900 px-1.5 py-1.5 text-center leading-tight">Ket./ Nomor<br>Surat Tugas</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td class="border border-slate-900 px-2 py-2.5 text-center">1</td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td></tr>
+                                    <tr><td class="border border-slate-900 px-2 py-2.5 text-center">2</td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td></tr>
+                                    <tr><td class="border border-slate-900 px-2 py-2.5 text-center">3</td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td></tr>
+                                    <tr class="bg-[#D9E1F2] font-bold">
+                                        <td colspan="3" class="border border-slate-900 px-3 py-1 text-right">Total Hours Overtime</td>
+                                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
+                                        <td colspan="3" class="border border-slate-900"></td>
+                                    </tr>
+                                    <tr class="bg-[#D9E1F2] font-bold">
+                                        <td colspan="3" class="border border-slate-900 px-3 py-1 text-right">Total Days Overtime</td>
+                                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
+                                        <td colspan="3" class="border border-slate-900"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- RECAP & Signature matching PDF -->
+                        <div class="grid grid-cols-12 gap-4 items-start pt-3">
+                            <div class="col-span-3">
+                                <table class="w-full text-[11px] border-collapse">
+                                    <thead>
+                                        <tr class="bg-[#D9E1F2] text-slate-900 font-bold">
+                                            <th class="border border-slate-900 px-2 py-1 text-left">RECAP</th>
+                                            <th class="border border-slate-900 px-2 py-1 text-center w-16">Hours</th>
+                                            <th class="border border-slate-900 px-2 py-1 text-center w-14">Days</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="mdRecapBody"></tbody>
+                                </table>
+                            </div>
+                            <div class="col-span-7 text-center text-[11px] space-y-1 px-2">
+                                <p class="font-semibold text-left text-[10px]">I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD</p>
+                                <p class="font-bold text-left text-[10px]">FROM <span id="mdCertFrom">NOVEMBER</span> TO <span id="mdCertTo">DESEMBER</span></p>
+                                <div class="grid grid-cols-3 gap-0 pt-2">
+                                    <div class="flex flex-col justify-between">
+                                        <p class="font-bold">Employee</p>
+                                        <div class="h-14 border-b border-slate-900 border-r border-slate-400"></div>
+                                        <p id="mdSigEmpName" class="font-bold pt-1"></p>
+                                        <p id="mdSigEmpDate" class="text-[10px] text-slate-600"></p>
+                                    </div>
+                                    <div class="flex flex-col justify-between">
+                                        <p class="font-bold">Supervisor</p>
+                                        <div class="h-14 border-b border-slate-900 border-r border-slate-400"></div>
+                                        <p id="mdSigSupName" class="font-bold pt-1"></p>
+                                        <p id="mdSigSupDate" class="text-[10px] text-slate-600"></p>
+                                    </div>
+                                    <div class="flex flex-col justify-between">
+                                        <p class="font-bold">Departemen Head</p>
+                                        <div class="h-14 border-b border-slate-900"></div>
+                                        <p id="mdSigHeadName" class="font-bold pt-1"></p>
+                                        <p id="mdSigHeadDate" class="text-[10px] text-slate-600"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- Stamp / Keterangan Box (Right of Dept. Head Signature) -->
+                            <div class="col-span-2">
+                                <div class="w-full h-32 border border-slate-900 bg-white"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+            <div class="mx-auto w-14 h-14 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mb-3">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+            </div>
+            <h3 class="text-sm font-semibold text-slate-700">Belum ada data CSV yang dimasukkan</h3>
+            <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">Upload file CSV export Jira atau gunakan tab <strong>Paste CSV</strong> di panel kiri untuk melihat pratinjau laporan dan mengunduh file Excel.</p>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-200 bg-white mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500">
+            Konverter Jira ke Mandays Consumption Report &bull; Diproses 100% lokal di browser Anda.
+        </div>
+    </footer>
+
+    <script>
+        const ID_MONTHS = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];
+
+        let allGroupedData = [];
+        let groupedData = [];
+        let totalTicketsCount = 0;
+        let minDateKey = '';
+        let maxDateKey = '';
+        let customLogoLeftBase64 = null;
+        let customLogoLeftExt = 'png';
+        let customLogoRightBase64 = null;
+        let customLogoRightExt = 'png';
+
+        // DOM references
+        const tabUpload = document.getElementById('tabUpload');
+        const tabPaste = document.getElementById('tabPaste');
+        const panelUpload = document.getElementById('panelUpload');
+        const panelPaste = document.getElementById('panelPaste');
+        const dropZone = document.getElementById('dropZone');
+        const csvFileInput = document.getElementById('csvFile');
+        const csvPasteArea = document.getElementById('csvPasteArea');
+        const processPasteBtn = document.getElementById('processPasteBtn');
+        const uploadStatus = document.getElementById('uploadStatus');
+        const statusDot = document.getElementById('statusDot');
+        const statusTitle = document.getElementById('statusTitle');
+        const statusDetail = document.getElementById('statusDetail');
+        const clearFileBtn = document.getElementById('clearFileBtn');
+
+        const jiraUrlPrefixInput = document.getElementById('jiraUrlPrefix');
+        const excelDateFormatSelect = document.getElementById('excelDateFormat');
+        const filterStartDateInput = document.getElementById('filterStartDate');
+        const filterEndDateInput = document.getElementById('filterEndDate');
+        const resetFilterBtn = document.getElementById('resetFilterBtn');
+        const presetCutoffBtn = document.getElementById('presetCutoffBtn');
+        const presetAllCsvBtn = document.getElementById('presetAllCsvBtn');
+        const includeWeekdaysToggle = document.getElementById('includeWeekdaysToggle');
+
+        const previewSection = document.getElementById('previewSection');
+        const emptyState = document.getElementById('emptyState');
+        const statTickets = document.getElementById('statTickets');
+        const statMandays = document.getElementById('statMandays');
+        const statHours = document.getElementById('statHours');
+        const footTotalMandays = document.getElementById('footTotalMandays');
+        const previewTableBody = document.getElementById('previewTableBody');
+        const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+        const downloadExcelBtn = document.getElementById('downloadExcelBtn');
+        const previewTabMandays = document.getElementById('previewTabMandays');
+        const previewTabTimesheet = document.getElementById('previewTabTimesheet');
+        const previewPanelMandays = document.getElementById('previewPanelMandays');
+        const previewPanelTimesheet = document.getElementById('previewPanelTimesheet');
+        const timesheetPreviewTable = document.getElementById('timesheetPreviewTable');
+        const timesheetRecapBody = document.getElementById('timesheetRecapBody');
+        const logoLeftInput = document.getElementById('logoLeftInput');
+        const logoRightInput = document.getElementById('logoRightInput');
+        const tsLogoLeftContainer = document.getElementById('tsLogoLeftContainer');
+        const tsLogoRightContainer = document.getElementById('tsLogoRightContainer');
+        const mdLogoLeftContainer = document.getElementById('mdLogoLeftContainer');
+        const mdLogoRightContainer = document.getElementById('mdLogoRightContainer');
+
+        // Custom logo upload handlers (synced to BOTH Timesheet & Mandays previews)
+        function handleLogoUpload(inputEl, side) {
+            const file = inputEl.files && inputEl.files[0];
+            if (!file) return;
+            const ext = (file.type && file.type.includes('jpeg')) ? 'jpeg' : 'png';
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const dataUrl = ev.target.result;
+                if (side === 'left') {
+                    customLogoLeftBase64 = dataUrl;
+                    customLogoLeftExt = ext;
+                    const imgHtml = `<img src="${dataUrl}" alt="Logo Kiri" class="h-11 max-w-[190px] object-contain">`;
+                    if (tsLogoLeftContainer) tsLogoLeftContainer.innerHTML = imgHtml;
+                    if (mdLogoLeftContainer) mdLogoLeftContainer.innerHTML = imgHtml;
+                    showToast('Logo kiri (Pegadaian) berhasil diunggah.');
+                } else {
+                    customLogoRightBase64 = dataUrl;
+                    customLogoRightExt = ext;
+                    const imgHtml = `<img src="${dataUrl}" alt="Logo Kanan" class="h-11 max-w-[190px] object-contain">`;
+                    if (tsLogoRightContainer) tsLogoRightContainer.innerHTML = imgHtml;
+                    if (mdLogoRightContainer) mdLogoRightContainer.innerHTML = imgHtml;
+                    showToast('Logo kanan (POJ) berhasil diunggah.');
+                }
+            };
+            reader.onerror = () => {
+                showToast('Gagal membaca file logo.', 'error');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        if (logoLeftInput) {
+            logoLeftInput.addEventListener('change', () => handleLogoUpload(logoLeftInput, 'left'));
+        }
+        if (logoRightInput) {
+            logoRightInput.addEventListener('change', () => handleLogoUpload(logoRightInput, 'right'));
+        }
+
+        let toastTimeout = null;
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastDot = document.getElementById('toast-dot');
+            const toastMessage = document.getElementById('toast-message');
+            if (!toast || !toastDot || !toastMessage) return;
+
+            toastMessage.textContent = message;
+            toastDot.className = type === 'error'
+                ? 'w-2.5 h-2.5 rounded-full bg-red-400 shrink-0'
+                : 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+
+            toast.classList.remove('hidden');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3500);
+        }
+
+        function setUploadStatus(title, detail, type = 'success') {
+            uploadStatus.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-900', 'bg-red-50', 'border-red-200', 'text-red-900');
+            if (type === 'error') {
+                uploadStatus.classList.add('bg-red-50', 'border-red-200', 'text-red-900');
+                statusDot.className = 'w-2 h-2 rounded-full mt-1 shrink-0 bg-red-500';
+            } else {
+                uploadStatus.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-900');
+                statusDot.className = 'w-2 h-2 rounded-full mt-1 shrink-0 bg-emerald-500';
+            }
+            statusTitle.textContent = title;
+            statusDetail.textContent = detail || '';
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // Tabs switching
+        tabUpload.addEventListener('click', () => {
+            tabUpload.className = 'px-2.5 py-1 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer';
+            tabPaste.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            panelUpload.classList.remove('hidden');
+            panelPaste.classList.add('hidden');
+        });
+        tabPaste.addEventListener('click', () => {
+            tabPaste.className = 'px-2.5 py-1 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer';
+            tabUpload.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer';
+            panelPaste.classList.remove('hidden');
+            panelUpload.classList.add('hidden');
+        });
+
+        // Preview Tabs switching (Timesheet <-> Mandays)
+        previewTabTimesheet.addEventListener('click', () => {
+            previewTabTimesheet.className = 'px-3 py-1.5 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer whitespace-nowrap';
+            previewTabMandays.className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap';
+            previewPanelTimesheet.classList.remove('hidden');
+            previewPanelMandays.classList.add('hidden');
+        });
+        previewTabMandays.addEventListener('click', () => {
+            previewTabMandays.className = 'px-3 py-1.5 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer whitespace-nowrap';
+            previewTabTimesheet.className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap';
+            previewPanelMandays.classList.remove('hidden');
+            previewPanelTimesheet.classList.add('hidden');
+        });
+
+        // Native CSV parser fallback (used if PapaParse CDN is blocked or returns empty)
+        function parseCsvNative(text) {
+            const rows = [];
+            let row = [];
+            let field = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < text.length; i++) {
+                const ch = text[i];
+                const next = text[i + 1];
+
+                if (inQuotes) {
+                    if (ch === '"' && next === '"') {
+                        field += '"';
+                        i++;
+                    } else if (ch === '"') {
+                        inQuotes = false;
+                    } else {
+                        field += ch;
+                    }
+                } else {
+                    if (ch === '"') {
+                        inQuotes = true;
+                    } else if (ch === ',') {
+                        row.push(field);
+                        field = '';
+                    } else if (ch === '\r' && next === '\n') {
+                        row.push(field);
+                        rows.push(row);
+                        row = [];
+                        field = '';
+                        i++;
+                    } else if (ch === '\n' || ch === '\r') {
+                        row.push(field);
+                        rows.push(row);
+                        row = [];
+                        field = '';
+                    } else {
+                        field += ch;
+                    }
+                }
+            }
+            if (field.length > 0 || row.length > 0) {
+                row.push(field);
+                rows.push(row);
+            }
+
+            if (rows.length < 2) return [];
+            const headers = rows[0].map(h => h.replace(/^\uFEFF/, '').trim());
+            const result = [];
+            for (let i = 1; i < rows.length; i++) {
+                if (rows[i].length === 1 && rows[i][0].trim() === '') continue;
+                const obj = {};
+                headers.forEach((h, idx) => {
+                    obj[h] = rows[i][idx] !== undefined ? rows[i][idx] : '';
+                });
+                result.push(obj);
+            }
+            return result;
+        }
+
+        function parseCsvText(csvText, sourceName) {
+            if (!csvText || !csvText.trim()) {
+                setUploadStatus('Data CSV kosong', 'Pastikan file atau teks CSV memiliki isi.', 'error');
+                showToast('Data CSV kosong.', 'error');
+                return;
+            }
+
+            if (typeof window.Papa !== 'undefined' && typeof window.Papa.parse === 'function') {
+                window.Papa.parse(csvText, {
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: (results) => {
+                        const rows = (results && results.data) ? results.data : [];
+                        if (rows.length === 0) {
+                            // Fallback to native parser if PapaParse returned empty
+                            processParsedRows(parseCsvNative(csvText), sourceName);
+                        } else {
+                            processParsedRows(rows, sourceName);
+                        }
+                    },
+                    error: () => {
+                        processParsedRows(parseCsvNative(csvText), sourceName);
+                    }
+                });
+            } else {
+                processParsedRows(parseCsvNative(csvText), sourceName);
+            }
+        }
+
+        // File input handlers
+        csvFileInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) readFile(file);
+        });
+
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('drop-zone-active');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drop-zone-active');
+            });
+        });
+        dropZone.addEventListener('drop', (e) => {
+            const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (file) readFile(file);
+        });
+
+        function readFile(file) {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                parseCsvText(ev.target.result, file.name);
+            };
+            reader.onerror = () => {
+                setUploadStatus(`Gagal membaca file "${file.name}"`, 'Coba gunakan tab "Paste CSV".', 'error');
+                showToast('Gagal membaca file.', 'error');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // Paste CSV button handler
+        processPasteBtn.addEventListener('click', () => {
+            const text = csvPasteArea.value;
+            parseCsvText(text, 'Teks CSV (Paste)');
+        });
+
+        // Clear button
+        clearFileBtn.addEventListener('click', () => {
+            csvFileInput.value = '';
+            csvPasteArea.value = '';
+            allGroupedData = [];
+            groupedData = [];
+            totalTicketsCount = 0;
+            minDateKey = '';
+            maxDateKey = '';
+            filterStartDateInput.value = '';
+            filterEndDateInput.value = '';
+            includeWeekdaysToggle.checked = false;
+            uploadStatus.classList.add('hidden');
+            previewSection.classList.add('hidden');
+            emptyState.classList.remove('hidden');
+        });
+
+        // Date range helper: calculate 26th-25th cutoff strictly from ACTUAL Jira dates
+        function getCutoffRangeFromJiraDate(dateKey) {
+            if (!dateKey) return { start: '', end: '' };
+            const d = parseDateKey(dateKey);
+            const y = d.getUTCFullYear();
+            const m = d.getUTCMonth();
+            const day = d.getUTCDate();
+            if (day >= 26) {
+                return {
+                    start: toDateKey(new Date(Date.UTC(y, m, 26))),
+                    end: toDateKey(new Date(Date.UTC(y, m + 1, 25)))
+                };
+            }
+            return {
+                start: toDateKey(new Date(Date.UTC(y, m - 1, 26))),
+                end: toDateKey(new Date(Date.UTC(y, m, 25)))
+            };
+        }
+
+        function applyJiraCutoffPreset(showNotification = false) {
+            if (!minDateKey) return;
+            const cutoff = getCutoffRangeFromJiraDate(minDateKey);
+            filterStartDateInput.value = cutoff.start;
+            filterEndDateInput.value = cutoff.end;
+            syncMonthLabelsFromRange();
+            applyDateFilter();
+            if (showNotification) {
+                showToast(`Cutoff 26–25 diterapkan dari tanggal Jira: ${cutoff.start} s/d ${cutoff.end}`);
+            }
+        }
+
+        // Date range filter & presets
+        filterStartDateInput.addEventListener('change', () => {
+            syncMonthLabelsFromRange();
+            applyDateFilter();
+        });
+        filterEndDateInput.addEventListener('change', () => {
+            syncMonthLabelsFromRange();
+            applyDateFilter();
+        });
+        includeWeekdaysToggle.addEventListener('change', () => applyDateFilter());
+        resetFilterBtn.addEventListener('click', () => {
+            applyJiraCutoffPreset(true);
+        });
+        presetCutoffBtn.addEventListener('click', () => {
+            applyJiraCutoffPreset(true);
+        });
+        presetAllCsvBtn.addEventListener('click', () => {
+            filterStartDateInput.value = minDateKey;
+            filterEndDateInput.value = maxDateKey;
+            syncMonthLabelsFromRange();
+            applyDateFilter();
+            showToast('Menampilkan semua tanggal dari CSV');
+        });
+
+        function parseDateKey(key) {
+            const [y, m, d] = key.split('-').map(Number);
+            return new Date(Date.UTC(y, m - 1, d));
+        }
+
+        function toDateKey(dateObj) {
+            return `${dateObj.getUTCFullYear()}-${String(dateObj.getUTCMonth() + 1).padStart(2, '0')}-${String(dateObj.getUTCDate()).padStart(2, '0')}`;
+        }
+
+        function syncMonthLabelsFromRange() {
+            if (filterStartDateInput.value) {
+                const sd = parseDateKey(filterStartDateInput.value);
+                document.getElementById('monthFrom').value = ID_MONTHS[sd.getUTCMonth()];
+            }
+            if (filterEndDateInput.value) {
+                const ed = parseDateKey(filterEndDateInput.value);
+                document.getElementById('monthTo').value = ID_MONTHS[ed.getUTCMonth()];
+            }
+        }
+
+        function formatDateDisplay(dateObj, fmt) {
+            const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const monthsLong = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            const d = String(dateObj.getUTCDate()).padStart(2, '0');
+            const mNum = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+            const yFull = String(dateObj.getUTCFullYear());
+            const yShort = yFull.slice(-2);
+
+            if (fmt === 'dd/mm/yyyy') return `${d}/${mNum}/${yFull}`;
+            if (fmt === 'dd-mmmm-yyyy') return `${d}-${monthsLong[dateObj.getUTCMonth()]}-${yFull}`;
+            return `${d}-${monthsShort[dateObj.getUTCMonth()]}-${yShort}`;
+        }
+
+        function parseJiraDateTime(raw) {
+            if (!raw) return null;
+            const s = String(raw).trim();
+            const monthMap = {
+                jan: 0, feb: 1, mar: 2, apr: 3, may: 4, mei: 4, jun: 5,
+                jul: 6, aug: 7, agu: 7, sep: 8, oct: 9, okt: 9, nov: 10, dec: 11, des: 11
+            };
+            let hours = 0, minutes = 0;
+            const timeMatch = s.match(/(\d{1,2}):(\d{2})(?:\s*(AM|PM))?/i);
+            if (timeMatch) {
+                hours = parseInt(timeMatch[1], 10);
+                minutes = parseInt(timeMatch[2], 10);
+                if (timeMatch[3]) {
+                    const ap = timeMatch[3].toUpperCase();
+                    if (ap === 'PM' && hours < 12) hours += 12;
+                    if (ap === 'AM' && hours === 12) hours = 0;
+                }
+            }
+
+            // Format: dd/MMM/yy or dd MMM yyyy
+            let m = s.match(/^(\d{1,2})[\/\-\s]+([A-Za-z]{3,})[\/\-\s]+(\d{2,4})/);
+            if (m) {
+                const d = parseInt(m[1], 10);
+                const moKey = m[2].slice(0, 3).toLowerCase();
+                const mo = monthMap[moKey];
+                let y = parseInt(m[3], 10);
+                if (y < 100) y += 2000;
+                if (mo !== undefined) {
+                    return {
+                        dateObj: new Date(Date.UTC(y, mo, d)),
+                        ts: new Date(y, mo, d, hours, minutes).getTime()
+                    };
+                }
+            }
+
+            // Format: yyyy-mm-dd
+            m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+            if (m) {
+                const y = parseInt(m[1], 10);
+                const mo = parseInt(m[2], 10) - 1;
+                const d = parseInt(m[3], 10);
+                return {
+                    dateObj: new Date(Date.UTC(y, mo, d)),
+                    ts: new Date(y, mo, d, hours, minutes).getTime()
+                };
+            }
+
+            // Format: dd/mm/yyyy or mm/dd/yyyy (Jira CSV often exports MM/DD/YYYY like 11/26/2026 15:43)
+            m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+            if (m) {
+                const p1 = parseInt(m[1], 10);
+                const p2 = parseInt(m[2], 10);
+                let y = parseInt(m[3], 10);
+                if (y < 100) y += 2000;
+
+                let mo, d;
+                if (p2 > 12) {
+                    // Format MM/DD/YYYY (e.g., 11/26/2026)
+                    mo = p1 - 1;
+                    d = p2;
+                } else if (p1 > 12) {
+                    // Format DD/MM/YYYY (e.g., 26/11/2026)
+                    d = p1;
+                    mo = p2 - 1;
+                } else {
+                    // Both <= 12: default to MM/DD/YYYY for Jira US exports (e.g., 12/1/2026 = Dec 1)
+                    mo = p1 - 1;
+                    d = p2;
+                }
+
+                return {
+                    dateObj: new Date(Date.UTC(y, mo, d)),
+                    ts: new Date(y, mo, d, hours, minutes).getTime()
+                };
+            }
+
+            const parsed = new Date(s);
+            if (!isNaN(parsed.getTime())) {
+                return {
+                    dateObj: new Date(Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())),
+                    ts: parsed.getTime()
+                };
+            }
+            return null;
+        }
+
+        function getCol(row, candidates) {
+            const keys = Object.keys(row);
+            for (const c of candidates) {
+                const found = keys.find(k => k.trim().toLowerCase() === c.toLowerCase());
+                if (found !== undefined && row[found] !== undefined && row[found] !== null) {
+                    return String(row[found]).trim();
+                }
+            }
+            return '';
+        }
+
+        function buildJiraUrl(issueKey) {
+            const prefix = jiraUrlPrefixInput.value.trim();
+            if (prefix && issueKey) {
+                return prefix.endsWith('/') ? prefix + issueKey : prefix + '/' + issueKey;
+            }
+            return '';
+        }
+
+        function processParsedRows(rows, sourceName) {
+            if (!rows || rows.length === 0) {
+                setUploadStatus(`Gagal membaca "${sourceName}"`, 'Format CSV tidak sesuai atau tidak ada baris data.', 'error');
+                showToast('Format CSV tidak sesuai.', 'error');
+                return;
+            }
+
+            const groupMap = new Map();
+            let validCount = 0;
+
+            rows.forEach(row => {
+                const summary = getCol(row, ['Summary', 'Deskripsi', 'Description']);
+                const issueKey = getCol(row, ['Issue key', 'Issue Key', 'Key', 'JIRA']);
+                const status = getCol(row, ['Status', 'KET', 'State']);
+                const createdRaw = getCol(row, ['Created', 'Date', 'Tanggal']);
+
+                if (!summary && !issueKey) return;
+
+                const parsed = parseJiraDateTime(createdRaw) || { dateObj: new Date(Date.UTC(2026, 0, 1)), ts: 0 };
+                const d = parsed.dateObj;
+                const dateKey = toDateKey(d);
+
+                if (!groupMap.has(dateKey)) {
+                    groupMap.set(dateKey, {
+                        dateKey,
+                        dateObj: d,
+                        displayDate: formatDateDisplay(d, excelDateFormatSelect.value),
+                        items: []
+                    });
+                }
+                groupMap.get(dateKey).items.push({
+                    summary: summary || '-',
+                    issueKey: issueKey || '',
+                    status: status || 'DONE',
+                    ts: parsed.ts
+                });
+                validCount++;
+            });
+
+            if (validCount === 0) {
+                const foundCols = Object.keys(rows[0] || {}).slice(0, 6).join(', ');
+                setUploadStatus(
+                    `Kolom Jira tidak ditemukan di "${sourceName}"`,
+                    `Kolom yang terbaca: ${foundCols || '-'}. Pastikan ada kolom Issue key / Summary.`,
+                    'error'
+                );
+                showToast('Kolom Issue key / Summary tidak ditemukan.', 'error');
+                return;
+            }
+
+            allGroupedData = Array.from(groupMap.values())
+                .sort((a, b) => a.dateObj - b.dateObj)
+                .map(g => {
+                    g.items.sort((a, b) => a.ts - b.ts);
+                    return g;
+                });
+
+            minDateKey = allGroupedData[0].dateKey;
+            maxDateKey = allGroupedData[allGroupedData.length - 1].dateKey;
+
+            // Automatically detect 26th-25th cutoff range from actual Jira dates
+            const cutoff = getCutoffRangeFromJiraDate(minDateKey);
+            filterStartDateInput.value = cutoff.start;
+            filterEndDateInput.value = cutoff.end;
+            syncMonthLabelsFromRange();
+
+            setUploadStatus(
+                `Berhasil membaca ${validCount} baris dari ${sourceName}`,
+                `Data Jira: ${minDateKey} s/d ${maxDateKey} • Cutoff otomatis: ${cutoff.start} s/d ${cutoff.end}`,
+                'success'
+            );
+            applyDateFilter();
+            showToast(`Berhasil membaca ${validCount} baris (Cutoff: ${cutoff.start} s/d ${cutoff.end})`);
+        }
+
+        function applyDateFilter() {
+            const start = filterStartDateInput.value;
+            const end = filterEndDateInput.value;
+
+            const filtered = allGroupedData.filter(g => {
+                if (start && g.dateKey < start) return false;
+                if (end && g.dateKey > end) return false;
+                return true;
+            });
+
+            if (includeWeekdaysToggle.checked && start && end && start <= end) {
+                const byKey = new Map(filtered.map(g => [g.dateKey, g]));
+                const merged = [];
+                const cursor = parseDateKey(start);
+                const endObj = parseDateKey(end);
+                while (cursor <= endObj) {
+                    const dow = cursor.getUTCDay();
+                    const key = toDateKey(cursor);
+                    if (byKey.has(key)) {
+                        merged.push(byKey.get(key));
+                    } else if (dow !== 0 && dow !== 6) {
+                        merged.push({
+                            dateKey: key,
+                            dateObj: new Date(cursor.getTime()),
+                            displayDate: formatDateDisplay(cursor, excelDateFormatSelect.value),
+                            items: [{ summary: '-', issueKey: '', status: 'DONE', ts: 0 }]
+                        });
+                    }
+                    cursor.setUTCDate(cursor.getUTCDate() + 1);
+                }
+                groupedData = merged;
+            } else {
+                groupedData = filtered;
+            }
+
+            totalTicketsCount = groupedData.reduce((acc, g) => acc + g.items.filter(it => it.issueKey || it.summary !== '-').length, 0);
+
+            if (groupedData.length === 0) {
+                previewSection.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                statTickets.textContent = '0';
+                statMandays.textContent = '0';
+                statHours.textContent = '0';
+                footTotalMandays.textContent = '0';
+                previewTableBody.innerHTML = `<tr><td colspan="7" class="border border-slate-900 px-3 py-6 text-center text-slate-500">Tidak ada data pada rentang tanggal ini.</td></tr>`;
+                renderMandaysMetaAndRecap();
+                renderTimesheetPreview();
+                return;
+            }
+
+            previewSection.classList.remove('hidden');
+            emptyState.classList.add('hidden');
+            renderPreview();
+        }
+
+        function renderPreview() {
+            const totalMd = groupedData.length;
+            const totalHr = totalMd * 8;
+            statTickets.textContent = String(totalTicketsCount);
+            statMandays.textContent = String(totalMd);
+            statHours.textContent = String(totalHr);
+            footTotalMandays.textContent = String(totalMd);
+
+            const dateFmt = excelDateFormatSelect.value;
+            let html = '';
+            groupedData.forEach((group, gIdx) => {
+                const formattedDate = formatDateDisplay(group.dateObj, dateFmt);
+                const span = group.items.length;
+                group.items.forEach((item, iIdx) => {
+                    const url = buildJiraUrl(item.issueKey);
+                    const linkHtml = url
+                        ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="text-blue-700 underline break-all">${escapeHtml(url)}</a>`
+                        : `<span class="break-all">${escapeHtml(item.issueKey || '')}</span>`;
+                    html += `<tr>`;
+                    if (iIdx === 0) {
+                        html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-1.5 text-center font-bold align-middle">${gIdx + 1}</td>`;
+                        html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-1.5 text-center align-middle">
+                            <div>${escapeHtml(formattedDate)}</div>
+                            <input type="date" value="${escapeHtml(group.dateKey)}" data-group-idx="${gIdx}" class="inline-date-input mt-1 w-full text-[9px] border border-slate-300 rounded px-0.5 py-0.5 text-slate-700">
+                        </td>`;
+                    }
+                    html += `<td class="border border-slate-900 px-2 py-1.5 text-left align-middle break-words">${escapeHtml(item.summary)}</td>`;
+                    if (iIdx === 0) {
+                        html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-1.5 text-center font-bold align-middle">1</td>`;
+                    }
+                    html += `<td class="border border-slate-900 px-1.5 py-1.5 text-center align-middle">${linkHtml}</td>`;
+                    html += `<td class="border border-slate-900 px-1.5 py-1.5 text-center align-middle"></td>`;
+                    html += `<td class="border border-slate-900 px-1.5 py-1.5 text-center align-middle"></td>`;
+                    html += `</tr>`;
+                });
+            });
+            previewTableBody.innerHTML = html;
+
+            previewTableBody.querySelectorAll('.inline-date-input').forEach(inp => {
+                inp.addEventListener('change', (ev) => {
+                    const idx = parseInt(ev.target.getAttribute('data-group-idx'), 10);
+                    const newKey = ev.target.value;
+                    if (!isNaN(idx) && groupedData[idx] && newKey) {
+                        const newObj = parseDateKey(newKey);
+                        groupedData[idx].dateKey = newKey;
+                        groupedData[idx].dateObj = newObj;
+                        groupedData[idx].displayDate = formatDateDisplay(newObj, excelDateFormatSelect.value);
+                        renderPreview();
+                    }
+                });
+            });
+
+            renderMandaysMetaAndRecap();
+            renderTimesheetPreview();
+        }
+
+        function renderMandaysMetaAndRecap() {
+            const setTxt = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            const company = document.getElementById('companyName').value.trim();
+            const clientSite = document.getElementById('clientSite').value.trim();
+            const workUnit = document.getElementById('workUnit').value.trim();
+            const deptHead = document.getElementById('deptHeadName').value.trim();
+            const supervisor = document.getElementById('supervisor').value.trim();
+            const squad = document.getElementById('squad').value.trim();
+            const empName = document.getElementById('employeeName').value.trim();
+            const empNo = document.getElementById('employeeNo').value.trim();
+            const mFrom = document.getElementById('monthFrom').value.trim().toUpperCase();
+            const mTo = document.getElementById('monthTo').value.trim().toUpperCase();
+            const sDate = document.getElementById('signDate').value.trim();
+
+            setTxt('mdHeaderCompany', company);
+            setTxt('mdMetaClientSite', clientSite);
+            setTxt('mdMetaWorkUnit', workUnit);
+            setTxt('mdMetaDeptHead', deptHead);
+            setTxt('mdMetaSupervisor', supervisor);
+            setTxt('mdMetaSquad', squad);
+            setTxt('mdMetaEmpName', empName);
+            setTxt('mdMetaEmpNo', empNo);
+            setTxt('mdMetaMonthFrom', mFrom);
+            setTxt('mdMetaMonthTo', mTo);
+            setTxt('mdCertFrom', mFrom);
+            setTxt('mdCertTo', mTo);
+            setTxt('mdSigEmpName', empName);
+            setTxt('mdSigSupName', supervisor);
+            setTxt('mdSigHeadName', deptHead);
+            setTxt('mdSigEmpDate', sDate);
+            setTxt('mdSigSupDate', sDate);
+            setTxt('mdSigHeadDate', sDate);
+
+            const totalMd = groupedData.length;
+            const totalHr = totalMd * 8;
+            const mdRecapBody = document.getElementById('mdRecapBody');
+            if (mdRecapBody) {
+                mdRecapBody.innerHTML = `
+                    <tr>
+                        <td class="border border-slate-900 px-2 py-1">REG - Work Hours</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${totalHr}</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${totalMd}</td>
+                    </tr>
+                    <tr>
+                        <td class="border border-slate-900 px-2 py-1">OT - Over Time</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
+                    </tr>
+                    <tr class="bg-[#D9E1F2] font-bold">
+                        <td class="border border-slate-900 px-2 py-1">TOTAL</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${totalHr}</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${totalMd}</td>
+                    </tr>
+                `;
+            }
+        }
+
+        function renderTimesheetPreview() {
+            const setTxt = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            const company = document.getElementById('companyName').value.trim();
+            const clientSite = document.getElementById('clientSite').value.trim();
+            const workUnit = document.getElementById('workUnit').value.trim();
+            const deptHead = document.getElementById('deptHeadName').value.trim();
+            const supervisor = document.getElementById('supervisor').value.trim();
+            const squad = document.getElementById('squad').value.trim();
+            const empName = document.getElementById('employeeName').value.trim();
+            const empNo = document.getElementById('employeeNo').value.trim();
+            const mFrom = document.getElementById('monthFrom').value.trim().toUpperCase();
+            const mTo = document.getElementById('monthTo').value.trim().toUpperCase();
+            const sDate = document.getElementById('signDate').value.trim();
+
+            setTxt('tsHeaderCompany', company);
+            setTxt('tsMetaClientSite', clientSite);
+            setTxt('tsMetaWorkUnit', workUnit);
+            setTxt('tsMetaDeptHead', deptHead);
+            setTxt('tsMetaSupervisor', supervisor);
+            setTxt('tsMetaSquad', squad);
+            setTxt('tsMetaEmpName', empName);
+            setTxt('tsMetaEmpNo', empNo);
+            setTxt('tsMetaMonthFrom', mFrom);
+            setTxt('tsMetaMonthTo', mTo);
+            setTxt('tsCertFrom', mFrom);
+            setTxt('tsCertTo', mTo);
+            setTxt('tsSigEmpName', empName);
+            setTxt('tsSigSupName', supervisor);
+            setTxt('tsSigHeadName', deptHead);
+            setTxt('tsSigEmpDate', sDate);
+            setTxt('tsSigSupDate', sDate);
+            setTxt('tsSigHeadDate', sDate);
+
+            const startStr = filterStartDateInput.value || minDateKey;
+            const endStr = filterEndDateInput.value || maxDateKey;
+            const tsDates = [];
+            if (startStr && endStr) {
+                const cur = parseDateKey(startStr);
+                const endD = parseDateKey(endStr);
+                while (cur <= endD && tsDates.length < 31) {
+                    tsDates.push(new Date(cur.getTime()));
+                    cur.setUTCDate(cur.getUTCDate() + 1);
+                }
+            }
+
+            const activeSet = new Set(groupedData.map(g => g.dateKey));
+            let thead = `<thead><tr class="bg-[#D9E1F2] font-bold"><th class="border border-slate-900 px-1.5 py-1 text-left w-8">Date</th><th class="border border-slate-900 px-1.5 py-1 text-left w-28"></th>`;
+            tsDates.forEach(d => {
+                const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                thead += `<th class="border border-slate-900 px-1 py-1 text-center w-6 ${isWk ? 'bg-slate-200' : ''}">${d.getUTCDate()}</th>`;
+            });
+            thead += `</tr></thead>`;
+
+            const codes = [
+                ['WH', '- Work Hours'],
+                ['OT', '- Over Time'],
+                ['H', '- Holidays'],
+                ['AL', '- Annual Leave'],
+                ['S', '- Sick Leave'],
+                ['U', '- Unpaid Leave'],
+                ['C', '- Comp. Off'],
+                ['W', '- Weekend']
+            ];
+            let totalHours = 0;
+            let totalDays = 0;
+            tsDates.forEach(d => {
+                if (activeSet.has(toDateKey(d))) {
+                    totalHours += 8;
+                    totalDays += 1;
+                }
+            });
+
+            let tbody = `<tbody>`;
+            codes.forEach(([code, label]) => {
+                tbody += `<tr><td class="border border-slate-900 px-1 py-1 text-center font-bold">${code}</td><td class="border border-slate-900 px-1.5 py-1 text-left whitespace-nowrap">${label}</td>`;
+                tsDates.forEach(d => {
+                    const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                    const key = toDateKey(d);
+                    let val = '';
+                    if (code === 'WH' && activeSet.has(key)) val = '8';
+                    if (code === 'W' && isWk) val = 'W';
+                    tbody += `<td class="border border-slate-900 px-0.5 py-1 text-center ${isWk ? 'bg-slate-100' : ''}">${val}</td>`;
+                });
+                tbody += `</tr>`;
+            });
+            tbody += `<tr class="bg-[#D9E1F2] font-bold"><td colspan="2" class="border border-slate-900 px-1.5 py-1 text-left">Total</td>`;
+            tsDates.forEach(d => {
+                const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                const key = toDateKey(d);
+                tbody += `<td class="border border-slate-900 px-0.5 py-1 text-center">${(!isWk && activeSet.has(key)) ? '8' : ''}</td>`;
+            });
+            tbody += `</tr></tbody>`;
+            if (timesheetPreviewTable) {
+                timesheetPreviewTable.innerHTML = thead + tbody;
+            }
+
+            if (timesheetRecapBody) {
+                const rows = [
+                    ['WH', '- Work Hours', totalHours, totalDays],
+                    ['OT', '- Over Time', 0, 0],
+                    ['H', '- Holidays', '', 0],
+                    ['AL', '- Annual Leave', '', 0],
+                    ['S', '- Sick Leave', '', 0],
+                    ['U', '- Unpaid Leave', '', 0],
+                    ['C', '- Comp. Off', '', 0]
+                ];
+                let rHtml = '';
+                rows.forEach(([c, l, h, d]) => {
+                    rHtml += `<tr>
+                        <td class="border border-slate-900 px-1.5 py-1"><span class="font-bold mr-1">${c}</span>${l}</td>
+                        <td class="border border-slate-900 px-1.5 py-1 text-center">${h}</td>
+                        <td class="border border-slate-900 px-1.5 py-1 text-center">${d}</td>
+                    </tr>`;
+                });
+                rHtml += `<tr class="bg-[#D9E1F2] font-bold">
+                    <td class="border border-slate-900 px-1.5 py-1">TOTAL</td>
+                    <td class="border border-slate-900 px-1.5 py-1 text-center">${totalHours}</td>
+                    <td class="border border-slate-900 px-1.5 py-1 text-center">${totalDays}</td>
+                </tr>`;
+                timesheetRecapBody.innerHTML = rHtml;
+            }
+        }
+
+        function applyRowBorder(ws, rowNum, startCol, endCol, borderObj) {
+            for (let c = startCol; c <= endCol; c++) {
+                ws.getCell(rowNum, c).border = borderObj;
+            }
+        }
+
+        function createPegadaianLogoBase64() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 260;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#A2C617';
+            ctx.beginPath(); ctx.arc(24, 28, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(43, 168, 74, 0.9)';
+            ctx.beginPath(); ctx.arc(44, 28, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#009639';
+            ctx.beginPath(); ctx.arc(64, 28, 18, 0, Math.PI * 2); ctx.fill();
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(53, 24);
+            ctx.quadraticCurveTo(64, 19, 75, 24);
+            ctx.moveTo(54, 24); ctx.lineTo(51, 34); ctx.quadraticCurveTo(54, 36, 57, 34); ctx.closePath();
+            ctx.moveTo(74, 24); ctx.lineTo(71, 34); ctx.quadraticCurveTo(74, 36, 77, 34); ctx.closePath();
+            ctx.stroke();
+
+            ctx.fillStyle = '#004D40';
+            ctx.font = 'bold 28px Arial, sans-serif';
+            ctx.fillText('Pegadaian', 90, 34);
+            ctx.fillStyle = '#2BA84A';
+            ctx.font = 'bold 9.5px Arial, sans-serif';
+            ctx.fillText('Mengatasi Masalah Tanpa Masalah', 91, 48);
+            return canvas.toDataURL('image/png');
+        }
+
+        // Download PDF handler (Vector jsPDF+AutoTable for Mandays, html2pdf for Timesheet)
+        if (downloadPdfBtn) {
+            downloadPdfBtn.addEventListener('click', async () => {
+                if (groupedData.length === 0) {
+                    showToast('Masukkan data CSV terlebih dahulu.', 'error');
+                    return;
+                }
+
+                const isTimesheetActive = !previewPanelTimesheet.classList.contains('hidden');
+                const empNameSafe = (document.getElementById('employeeName').value.trim() || 'REPORT').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().replace(/\s+/g, '_');
+                const filename = isTimesheetActive
+                    ? `TIMESHEET_${empNameSafe}.pdf`
+                    : `MANDAYS_REPORT_${empNameSafe}.pdf`;
+
+                // === MANDAYS PDF: Vector jsPDF + AutoTable (never clips text or breaks rows mid-line!) ===
+                if (!isTimesheetActive && window.jspdf && typeof window.jspdf.jsPDF === 'function') {
+                    const origHtml = downloadPdfBtn.innerHTML;
+                    try {
+                        downloadPdfBtn.disabled = true;
+                        downloadPdfBtn.textContent = 'Membuat PDF...';
+
+                        const { jsPDF } = window.jspdf;
+                        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+                        const pageW = doc.internal.pageSize.getWidth(); // 297
+                        const marginX = 10;
+
+                        const cfg = {
+                            companyName: document.getElementById('companyName').value.trim(),
+                            clientSite: document.getElementById('clientSite').value.trim(),
+                            workUnit: document.getElementById('workUnit').value.trim(),
+                            deptHeadName: document.getElementById('deptHeadName').value.trim(),
+                            supervisor: document.getElementById('supervisor').value.trim(),
+                            squad: document.getElementById('squad').value.trim(),
+                            employeeName: document.getElementById('employeeName').value.trim(),
+                            employeeNo: document.getElementById('employeeNo').value.trim(),
+                            monthFrom: document.getElementById('monthFrom').value.trim().toUpperCase(),
+                            monthTo: document.getElementById('monthTo').value.trim().toUpperCase(),
+                            signDate: document.getElementById('signDate').value.trim()
+                        };
+
+                        // Logos
+                        const leftLogo = customLogoLeftBase64 || createPegadaianLogoBase64();
+                        const rightLogo = customLogoRightBase64 || createPojLogoBase64();
+                        const leftExt = (customLogoLeftBase64 && customLogoLeftExt === 'jpeg') ? 'JPEG' : 'PNG';
+                        const rightExt = (customLogoRightBase64 && customLogoRightExt === 'jpeg') ? 'JPEG' : 'PNG';
+                        doc.addImage(leftLogo, leftExt, marginX, 7, 42, 10.5);
+                        doc.addImage(rightLogo, rightExt, pageW - marginX - 48, 7, 48, 9.6);
+
+                        // Title
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(12);
+                        doc.text('MANDAYS CONSUMPTION REPORT', pageW / 2, 12, { align: 'center' });
+                        doc.setFontSize(9.5);
+                        doc.text(cfg.companyName, pageW / 2, 17, { align: 'center' });
+
+                        // Metadata Grid
+                        doc.setFontSize(7.5);
+                        const metaLeft = [
+                            ['Client Site', cfg.clientSite],
+                            ['Work Unit', cfg.workUnit],
+                            ['Dept. Head Name', cfg.deptHeadName],
+                            ['Supervisor', cfg.supervisor]
+                        ];
+                        const metaRight = [
+                            ['Squad', cfg.squad],
+                            ['Employee Name', cfg.employeeName],
+                            ['Employee No.', cfg.employeeNo],
+                            ['Month', `${cfg.monthFrom}        ${cfg.monthTo}`]
+                        ];
+                        let my = 24;
+                        doc.setDrawColor(0, 0, 0);
+                        doc.setLineWidth(0.2);
+                        for (let i = 0; i < 4; i++) {
+                            doc.setFont('helvetica', 'normal');
+                            doc.text(metaLeft[i][0], marginX, my);
+                            doc.text(':', marginX + 26, my);
+                            doc.text(metaLeft[i][1], marginX + 29, my);
+                            doc.line(marginX + 29, my + 0.8, 125, my + 0.8);
+
+                            const rx = 180;
+                            doc.text(metaRight[i][0], rx, my);
+                            doc.text(':', rx + 26, my);
+                            doc.setFont('helvetica', i === 3 ? 'bold' : 'normal');
+                            doc.text(metaRight[i][1], rx + 29, my);
+                            doc.line(rx + 29, my + 0.8, pageW - marginX, my + 0.8);
+                            my += 4.5;
+                        }
+
+                        // Section A. Regular
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(8.5);
+                        doc.text('A. Regular', marginX, my + 3);
+
+                        const dateFmt = excelDateFormatSelect.value;
+                        const regBody = [];
+                        groupedData.forEach((group, gIdx) => {
+                            const formattedDate = formatDateDisplay(group.dateObj, dateFmt);
+                            const span = group.items.length;
+                            group.items.forEach((item, iIdx) => {
+                                const url = buildJiraUrl(item.issueKey) || item.issueKey || '';
+                                const row = [];
+                                if (iIdx === 0) {
+                                    row.push({ content: String(gIdx + 1), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
+                                    row.push({ content: formattedDate, rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
+                                }
+                                row.push({ content: item.summary || '', styles: { halign: 'left', valign: 'middle' } });
+                                if (iIdx === 0) {
+                                    row.push({ content: '1', rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
+                                }
+                                row.push({ content: url, styles: { halign: 'center', valign: 'middle', fontSize: 6.5 } });
+                                row.push({ content: '', styles: { halign: 'center' } });
+                                row.push({ content: '', styles: { halign: 'center' } });
+                                regBody.push(row);
+                            });
+                        });
+
+                        const totalMd = groupedData.length;
+                        const totalHr = totalMd * 8;
+                        regBody.push([
+                            { content: 'Total Mandays Reguler', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: String(totalMd), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
+                        ]);
+
+                        doc.autoTable({
+                            startY: my + 3.5,
+                            margin: { left: marginX, right: marginX, top: 8, bottom: 8 },
+                            theme: 'grid',
+                            head: [[
+                                'No.',
+                                'Date',
+                                'Description',
+                                'Duration of\nWork (Mandays)',
+                                "JIRA's Link",
+                                'CRF/G-Canvas\nNo.',
+                                'Ket.'
+                            ]],
+                            body: regBody,
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.5,
+                                cellPadding: { top: 0.7, bottom: 0.7, left: 1.2, right: 1.2 },
+                                minCellHeight: 0,
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0],
+                                overflow: 'linebreak'
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center',
+                                valign: 'middle',
+                                cellPadding: { top: 1.2, bottom: 1.2, left: 1, right: 1 },
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18
+                            },
+                            columnStyles: {
+                                0: { cellWidth: 9 },
+                                1: { cellWidth: 22 },
+                                2: { cellWidth: 105 },
+                                3: { cellWidth: 22 },
+                                4: { cellWidth: 67, fontSize: 6 },
+                                5: { cellWidth: 28 },
+                                6: { cellWidth: 24 }
+                            },
+                            rowPageBreak: 'avoid'
+                        });
+
+                        // Section B. Overtime
+                        let nextY = doc.lastAutoTable.finalY + 3.5;
+                        if (nextY > 158) {
+                            doc.addPage();
+                            nextY = 12;
+                        }
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(8);
+                        doc.text('B. Overtime', marginX, nextY);
+
+                        doc.autoTable({
+                            startY: nextY + 1.5,
+                            margin: { left: marginX, right: marginX },
+                            theme: 'grid',
+                            head: [[
+                                'No.',
+                                'Date',
+                                'Description',
+                                'Duration of\nWork (Hours)',
+                                "JIRA's Link",
+                                'CRF/G-Canvas\nNo.',
+                                'Ket./ Nomor\nSurat Tugas'
+                            ]],
+                            body: [
+                                ['1', '', '', '', '', '', ''],
+                                ['2', '', '', '', '', '', ''],
+                                ['3', '', '', '', '', '', ''],
+                                [
+                                    { content: 'Total Hours Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: '0', styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
+                                ],
+                                [
+                                    { content: 'Total Days Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: '0', styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
+                                ]
+                            ],
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.5,
+                                cellPadding: { top: 0.7, bottom: 0.7, left: 1.2, right: 1.2 },
+                                minCellHeight: 0,
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0]
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center',
+                                valign: 'middle',
+                                cellPadding: { top: 1.2, bottom: 1.2, left: 1, right: 1 }
+                            },
+                            columnStyles: {
+                                0: { cellWidth: 9, halign: 'center' },
+                                1: { cellWidth: 22 },
+                                2: { cellWidth: 105 },
+                                3: { cellWidth: 22 },
+                                4: { cellWidth: 67 },
+                                5: { cellWidth: 28 },
+                                6: { cellWidth: 24 }
+                            }
+                        });
+
+                        // RECAP + Signatures + Stamp Box
+                        let sigY = doc.lastAutoTable.finalY + 4.5;
+                        if (sigY > 168) {
+                            doc.addPage();
+                            sigY = 14;
+                        }
+
+                        // RECAP table on left
+                        doc.autoTable({
+                            startY: sigY,
+                            margin: { left: marginX },
+                            tableWidth: 66,
+                            theme: 'grid',
+                            head: [['RECAP', 'Hours', 'Days']],
+                            body: [
+                                ['REG - Work Hours', String(totalHr), String(totalMd)],
+                                ['OT - Over Time', '0', '0'],
+                                [
+                                    { content: 'TOTAL', styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: String(totalHr), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: String(totalMd), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } }
+                                ]
+                            ],
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.5,
+                                cellPadding: { top: 0.9, bottom: 0.9, left: 1.2, right: 1.2 },
+                                minCellHeight: 0,
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0]
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center'
+                            },
+                            columnStyles: {
+                                0: { cellWidth: 38 },
+                                1: { cellWidth: 14, halign: 'center' },
+                                2: { cellWidth: 14, halign: 'center' }
+                            }
+                        });
+
+                        // Signatures in middle
+                        const sx = 88;
+                        doc.setFontSize(7);
+                        doc.setFont('helvetica', 'bold');
+                        doc.text('I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD', sx, sigY + 2);
+                        doc.text(`FROM ${cfg.monthFrom} TO ${cfg.monthTo}`, sx, sigY + 6);
+
+                        const colW = 48;
+                        const sLabels = ['Employee', 'Supervisor', 'Departemen Head'];
+                        const sNames = [cfg.employeeName, cfg.supervisor, cfg.deptHeadName];
+                        sLabels.forEach((lbl, i) => {
+                            const cx = sx + i * colW + colW / 2;
+                            doc.setFont('helvetica', 'bold');
+                            doc.text(lbl, cx, sigY + 12, { align: 'center' });
+                            doc.line(sx + i * colW, sigY + 28, sx + (i + 1) * colW, sigY + 28);
+                            if (i < 2) {
+                                doc.line(sx + (i + 1) * colW, sigY + 24.5, sx + (i + 1) * colW, sigY + 28);
+                            }
+                            doc.text(sNames[i], cx, sigY + 32, { align: 'center' });
+                            doc.setFont('helvetica', 'normal');
+                            doc.setFontSize(6.5);
+                            doc.text(cfg.signDate, cx, sigY + 36, { align: 'center' });
+                            doc.setFontSize(7);
+                        });
+
+                        // Stamp / Keterangan Box on right
+                        doc.setDrawColor(0, 0, 0);
+                        doc.setLineWidth(0.25);
+                        doc.rect(pageW - marginX - 42, sigY, 42, 34);
+
+                        doc.save(filename);
+                        showToast(`File PDF (${filename}) berhasil diunduh.`);
+                        return;
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Gagal membuat PDF Mandays: ' + (err.message || err), 'error');
+                        return;
+                    } finally {
+                        downloadPdfBtn.disabled = false;
+                        downloadPdfBtn.innerHTML = origHtml;
+                    }
+                }
+
+                // === TIMESHEET PDF (html2pdf single-page Landscape A4) ===
+                const targetEl = isTimesheetActive ? previewPanelTimesheet.firstElementChild : previewPanelMandays.firstElementChild;
+                if (typeof window.html2pdf === 'function' && targetEl) {
+                    const origHtml = downloadPdfBtn.innerHTML;
+                    try {
+                        downloadPdfBtn.disabled = true;
+                        downloadPdfBtn.textContent = 'Membuat PDF...';
+
+                        // Pastikan clone diletakkan di dalam viewport (left: 0, top: 0) agar html2canvas tidak merender halaman blank/terpotong
+                        const wrapper = document.createElement('div');
+                        wrapper.style.position = 'absolute';
+                        wrapper.style.left = '0';
+                        wrapper.style.top = '0';
+                        wrapper.style.width = '1120px';
+                        wrapper.style.background = '#ffffff';
+                        wrapper.style.padding = '16px';
+                        wrapper.style.zIndex = '9999';
+                        wrapper.style.pointerEvents = 'none';
+
+                        const clone = targetEl.cloneNode(true);
+                        clone.style.minWidth = '1088px';
+                        clone.style.width = '1088px';
+                        clone.style.maxWidth = '1088px';
+                        clone.style.background = '#ffffff';
+                        clone.style.margin = '0';
+                        clone.style.padding = '12px';
+                        clone.style.border = 'none';
+                        clone.style.boxShadow = 'none';
+                        clone.querySelectorAll('.max-h-\\[420px\\], .table-container').forEach(el => {
+                            el.style.maxHeight = 'none';
+                            el.style.overflow = 'visible';
+                        });
+                        clone.querySelectorAll('.inline-date-input').forEach(el => el.remove());
+
+                        // Ganti SVG logo default dengan PNG Base64 agar tidak hilang/blank di PDF
+                        if (!customLogoLeftBase64) {
+                            const leftPng = createPegadaianLogoBase64();
+                            clone.querySelectorAll('#tsLogoLeftContainer, #mdLogoLeftContainer').forEach(c => {
+                                c.innerHTML = `<img src="${leftPng}" style="height:44px;width:auto;display:block;">`;
+                            });
+                        }
+                        if (!customLogoRightBase64) {
+                            const rightPng = createPojLogoBase64();
+                            clone.querySelectorAll('#tsLogoRightContainer, #mdLogoRightContainer').forEach(c => {
+                                c.innerHTML = `<img src="${rightPng}" style="height:40px;width:auto;display:block;">`;
+                            });
+                        }
+
+                        // Pastikan semua garis tabel hitam dan rapi
+                        clone.querySelectorAll('table').forEach(tbl => {
+                            tbl.style.borderCollapse = 'collapse';
+                            tbl.style.width = '100%';
+                            tbl.style.pageBreakInside = 'auto';
+                            if (isTimesheetActive) {
+                                tbl.style.tableLayout = 'auto';
+                            } else {
+                                tbl.style.tableLayout = 'fixed';
+                            }
+                        });
+                        clone.querySelectorAll('thead').forEach(thead => {
+                            thead.style.display = 'table-header-group';
+                        });
+                        clone.querySelectorAll('th, td').forEach(cell => {
+                            cell.style.borderColor = '#000000';
+                            cell.style.wordBreak = 'break-word';
+                            cell.style.overflowWrap = 'anywhere';
+                            cell.style.fontSize = isTimesheetActive ? '10px' : '9px';
+                            cell.style.lineHeight = isTimesheetActive ? '1.3' : '1.25';
+                            cell.style.padding = isTimesheetActive ? '3px 4px' : '3px 5px';
+                            cell.style.verticalAlign = 'middle';
+                        });
+                        clone.querySelectorAll('tr').forEach(tr => {
+                            tr.style.pageBreakInside = 'avoid';
+                            tr.style.breakInside = 'avoid';
+                        });
+
+                        // Rapikan khusus lebar kolom & sticky header untuk tabel Mandays PDF
+                        if (!isTimesheetActive) {
+                            clone.querySelectorAll('thead').forEach(th => {
+                                th.style.position = 'static';
+                                th.classList.remove('sticky', 'top-0', 'z-10');
+                            });
+                            const mdTables = clone.querySelectorAll('table');
+                            // Tabel 0: A. Regular, Tabel 1: B. Overtime
+                            [mdTables[0], mdTables[1]].forEach(tbl => {
+                                if (!tbl) return;
+                                const headerCells = tbl.querySelectorAll('thead tr th');
+                                const widths = ['4%', '11%', '33%', '9%', '22%', '11%', '10%'];
+                                headerCells.forEach((hc, idx) => {
+                                    if (widths[idx]) {
+                                        hc.style.width = widths[idx];
+                                        hc.style.minWidth = '0';
+                                    }
+                                });
+                            });
+
+                            // Ratakan rowspan di dalam clone PDF agar tidak pernah menggeser kolom saat pindah halaman
+                            const regTbody = mdTables[0] ? mdTables[0].querySelector('tbody') : null;
+                            if (regTbody) {
+                                const rows = Array.from(regTbody.querySelectorAll('tr'));
+                                rows.forEach(tr => {
+                                    const tds = Array.from(tr.querySelectorAll('td'));
+                                    const firstTd = tds[0];
+                                    const rs = firstTd ? parseInt(firstTd.getAttribute('rowspan') || '1', 10) : 1;
+                                    if (rs > 1) {
+                                        const noText = tds[0].innerHTML;
+                                        const dateText = tds[1].innerHTML;
+                                        const durText = tds[3].innerHTML;
+                                        // Hapus rowspan pada baris pertama grup
+                                        tds[0].removeAttribute('rowspan');
+                                        tds[1].removeAttribute('rowspan');
+                                        tds[3].removeAttribute('rowspan');
+                                        const startIdx = rows.indexOf(tr);
+                                        for (let k = 1; k < rs; k++) {
+                                            const subTr = rows[startIdx + k];
+                                            if (!subTr) break;
+                                            const tdNo = document.createElement('td');
+                                            tdNo.className = tds[0].className;
+                                            tdNo.style.cssText = tds[0].style.cssText;
+                                            tdNo.innerHTML = '';
+                                            const tdDate = document.createElement('td');
+                                            tdDate.className = tds[1].className;
+                                            tdDate.style.cssText = tds[1].style.cssText;
+                                            tdDate.innerHTML = '';
+                                            const tdDur = document.createElement('td');
+                                            tdDur.className = tds[3].className;
+                                            tdDur.style.cssText = tds[3].style.cssText;
+                                            tdDur.innerHTML = '';
+                                            // Sisipkan kolom No. dan Date di depan Description, lalu Duration setelah Description
+                                            const descTd = subTr.children[0];
+                                            subTr.insertBefore(tdNo, descTd);
+                                            subTr.insertBefore(tdDate, descTd);
+                                            if (descTd && descTd.nextSibling) {
+                                                subTr.insertBefore(tdDur, descTd.nextSibling);
+                                            } else {
+                                                subTr.appendChild(tdDur);
+                                            }
+                                            // Hilangkan garis batas horizontal antar baris dalam 1 tanggal agar tetap menyatu rapi
+                                            if (k === 1) {
+                                                tds[0].style.borderBottom = 'none';
+                                                tds[1].style.borderBottom = 'none';
+                                                tds[3].style.borderBottom = 'none';
+                                            }
+                                            tdNo.style.borderTop = 'none';
+                                            tdDate.style.borderTop = 'none';
+                                            tdDur.style.borderTop = 'none';
+                                            if (k < rs - 1) {
+                                                tdNo.style.borderBottom = 'none';
+                                                tdDate.style.borderBottom = 'none';
+                                                tdDur.style.borderBottom = 'none';
+                                            }
+                                        }
+                                    }
+                                });
+                            }
+                        }
+
+                        wrapper.appendChild(clone);
+                        document.body.appendChild(wrapper);
+
+                        // Beri jeda singkat agar layout & gambar PNG selesai dirender browser
+                        await new Promise(resolve => setTimeout(resolve, 250));
+
+                        const fullWidth = Math.max(clone.scrollWidth, 1120);
+                        const fullHeight = Math.max(clone.scrollHeight, 600);
+
+                        const opt = {
+                            margin: [6, 6, 6, 6],
+                            filename,
+                            image: { type: 'png', quality: 1 },
+                            html2canvas: {
+                                scale: 2,
+                                useCORS: true,
+                                allowTaint: true,
+                                logging: false,
+                                backgroundColor: '#ffffff',
+                                scrollX: 0,
+                                scrollY: 0,
+                                x: 0,
+                                y: 0,
+                                width: fullWidth,
+                                height: fullHeight,
+                                windowWidth: fullWidth,
+                                windowHeight: fullHeight
+                            },
+                            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape', compress: true },
+                            pagebreak: { mode: ['avoid-all', 'css', 'legacy'], avoid: ['tr', 'thead', '.avoid-break'] }
+                        };
+
+                        try {
+                            await window.html2pdf().set(opt).from(clone).toPdf().get('pdf').then((pdf) => {
+                                // Untuk Timesheet, paksa skala agar benar-benar muat 1 halaman A4 Landscape tanpa kepotong
+                                if (isTimesheetActive && pdf.internal.getNumberOfPages() > 1) {
+                                    // Hapus halaman berlebih jika hanya sisa margin tipis
+                                    const pageCount = pdf.internal.getNumberOfPages();
+                                    for (let i = pageCount; i > 1; i--) {
+                                        pdf.deletePage(i);
+                                    }
+                                }
+                            }).save();
+                        } finally {
+                            document.body.removeChild(wrapper);
+                        }
+                        showToast(`File PDF (${filename}) berhasil diunduh.`);
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Gagal membuat PDF otomatis, membuka dialog cetak...');
+                        window.print();
+                    } finally {
+                        downloadPdfBtn.disabled = false;
+                        downloadPdfBtn.innerHTML = origHtml;
+                    }
+                } else {
+                    showToast('Membuka dialog cetak PDF — pilih "Save as PDF" (Landscape A4).');
+                    setTimeout(() => window.print(), 200);
+                }
+            });
+        }
+
+        function createPojLogoBase64() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 320;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#0E7C0F';
+            ctx.fillRect(8, 8, 10, 44);
+            ctx.fillStyle = '#82E600';
+            ctx.beginPath(); ctx.arc(33, 24, 12, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#0E7C0F';
+            ctx.lineWidth = 8.5;
+            ctx.beginPath(); ctx.moveTo(49, 8); ctx.lineTo(49, 34); ctx.arc(32, 34, 17, 0, Math.PI / 2, false); ctx.lineTo(21, 51); ctx.stroke();
+
+            ctx.fillStyle = '#0E7C0F';
+            ctx.font = 'bold 18px Arial, sans-serif';
+            ctx.fillText('PESONNA OPTIMA JASA', 64, 30);
+            ctx.font = 'italic 15px Arial, sans-serif';
+            ctx.fillText('Solution & Trust', 64, 48);
+            return canvas.toDataURL('image/png');
+        }
+
+        function estimateRowHeight(text, charsPerLine = 66, baseHeight = 15.5) {
+            if (!text) return 18;
+            const lines = String(text).split('\n').reduce((acc, part) => acc + Math.max(1, Math.ceil(part.length / charsPerLine)), 0);
+            return Math.max(18, lines * baseHeight);
+        }
+
+        // Export 37-column (A..AK) Excel file
+        downloadExcelBtn.addEventListener('click', async () => {
+            if (groupedData.length === 0) {
+                showToast('Masukkan data CSV terlebih dahulu.', 'error');
+                return;
+            }
+            if (typeof window.ExcelJS === 'undefined') {
+                showToast('Library ExcelJS gagal dimuat. Buka file .html ini langsung di Chrome/Edge.', 'error');
+                return;
+            }
+
+            const originalBtnHtml = downloadExcelBtn.innerHTML;
+            try {
+                downloadExcelBtn.disabled = true;
+                downloadExcelBtn.textContent = 'Membuat Excel...';
+
+                const cfg = {
+                    companyName: document.getElementById('companyName').value.trim(),
+                    clientSite: document.getElementById('clientSite').value.trim(),
+                    workUnit: document.getElementById('workUnit').value.trim(),
+                    deptHeadName: document.getElementById('deptHeadName').value.trim(),
+                    supervisor: document.getElementById('supervisor').value.trim(),
+                    squad: document.getElementById('squad').value.trim(),
+                    employeeName: document.getElementById('employeeName').value.trim(),
+                    employeeNo: document.getElementById('employeeNo').value.trim(),
+                    monthFrom: document.getElementById('monthFrom').value.trim().toUpperCase(),
+                    monthTo: document.getElementById('monthTo').value.trim().toUpperCase(),
+                    signDate: document.getElementById('signDate').value.trim()
+                };
+
+                const workbook = new ExcelJS.Workbook();
+                workbook.creator = cfg.employeeName || 'Mandays Report Generator';
+
+                const thinBorder = {
+                    top: { style: 'thin', color: { argb: 'FF000000' } },
+                    left: { style: 'thin', color: { argb: 'FF000000' } },
+                    bottom: { style: 'thin', color: { argb: 'FF000000' } },
+                    right: { style: 'thin', color: { argb: 'FF000000' } }
+                };
+                const fillLightBlue = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+                const fillHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+                const fillWeekend = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+                const fontBase = { name: 'Calibri', size: 10 };
+                const fontBold = { name: 'Calibri', size: 10, bold: true };
+
+                // =========================================================================
+                // SHEET 1: PERHITUNGAN LEMBAR KERJA (TIMESHEET)
+                // =========================================================================
+                const wsTs = workbook.addWorksheet('PERHITUNGAN LEMBAR KERJA', {
+                    views: [{ showGridLines: false }],
+                    pageSetup: {
+                        paperSize: 9,
+                        orientation: 'landscape',
+                        fitToPage: true,
+                        fitToWidth: 1,
+                        fitToHeight: 1,
+                        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }
+                    }
+                });
+
+                // Embed Pegadaian & POJ Logos into Timesheet (uses uploaded image if provided)
+                const pegadaianImgId = workbook.addImage({
+                    base64: customLogoLeftBase64 || createPegadaianLogoBase64(),
+                    extension: customLogoLeftBase64 ? customLogoLeftExt : 'png'
+                });
+                const pojImgId = workbook.addImage({
+                    base64: customLogoRightBase64 || createPojLogoBase64(),
+                    extension: customLogoRightBase64 ? customLogoRightExt : 'png'
+                });
+
+                // Build date list from filter range (cutoff 26-25) or CSV min/max
+                const tsStartStr = filterStartDateInput.value || minDateKey;
+                const tsEndStr = filterEndDateInput.value || maxDateKey;
+                const tsDates = [];
+                if (tsStartStr && tsEndStr) {
+                    const cur = parseDateKey(tsStartStr);
+                    const endD = parseDateKey(tsEndStr);
+                    while (cur <= endD && tsDates.length < 31) {
+                        tsDates.push(new Date(cur.getTime()));
+                        cur.setUTCDate(cur.getUTCDate() + 1);
+                    }
+                }
+                const tsLastCol = 7 + tsDates.length;
+
+                wsTs.columns = [
+                    { width: 5.5 }, { width: 4 }, { width: 4 }, { width: 2.5 }, { width: 4 }, { width: 4 }, { width: 4 },
+                    ...tsDates.map(() => ({ width: 4.5 }))
+                ];
+
+                wsTs.getRow(1).height = 24;
+                wsTs.getRow(2).height = 28;
+                wsTs.getRow(3).height = 24;
+                wsTs.getRow(4).height = 18;
+
+                wsTs.addImage(pegadaianImgId, { tl: { col: 0.2, row: 0.3 }, ext: { width: 155, height: 42 } });
+                wsTs.addImage(pojImgId, { tl: { col: Math.max(15, tsLastCol - 11), row: 0.3 }, ext: { width: 180, height: 36 } });
+
+                wsTs.mergeCells(2, 1, 2, tsLastCol);
+                wsTs.getCell(2, 1).value = 'REKAPITULASI PERHITUNGAN LEMBAR KERJA';
+                wsTs.getCell(2, 1).font = { name: 'Calibri', size: 14, bold: true };
+                wsTs.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                wsTs.mergeCells(3, 1, 3, tsLastCol);
+                wsTs.getCell(3, 1).value = cfg.companyName;
+                wsTs.getCell(3, 1).font = { name: 'Calibri', size: 12, bold: true };
+                wsTs.getCell(3, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                // Metadata rows (Rows 6-9)
+                const tsMetaLeft = [
+                    ['Client Site', cfg.clientSite],
+                    ['Work Unit', cfg.workUnit],
+                    ['Dept. Head Name', cfg.deptHeadName],
+                    ['Supervisor', cfg.supervisor]
+                ];
+                const tsMetaRight = [
+                    ['Squad', cfg.squad],
+                    ['Employee Name', cfg.employeeName],
+                    ['Employee Number', cfg.employeeNo],
+                    ['Month', `${cfg.monthFrom}   ${cfg.monthTo}`]
+                ];
+                const tsRightLabelCol = Math.max(14, Math.floor(tsLastCol / 2) + 1);
+                tsMetaLeft.forEach((pair, idx) => {
+                    const r = 6 + idx;
+                    wsTs.getRow(r).height = 16;
+                    wsTs.mergeCells(r, 1, r, 4);
+                    wsTs.getCell(r, 1).value = pair[0];
+                    wsTs.getCell(r, 1).font = fontBase;
+                    wsTs.getCell(r, 5).value = ':';
+                    wsTs.mergeCells(r, 6, r, tsRightLabelCol - 2);
+                    wsTs.getCell(r, 6).value = pair[1];
+                    wsTs.getCell(r, 6).font = idx === 0 ? fontBold : fontBase;
+                    wsTs.getCell(r, 6).border = { bottom: { style: 'thin', color: { argb: 'FF000000' } } };
+
+                    wsTs.mergeCells(r, tsRightLabelCol, r, tsRightLabelCol + 4);
+                    wsTs.getCell(r, tsRightLabelCol).value = tsMetaRight[idx][0];
+                    wsTs.getCell(r, tsRightLabelCol).font = fontBase;
+                    wsTs.getCell(r, tsRightLabelCol + 5).value = ':';
+                    wsTs.mergeCells(r, tsRightLabelCol + 6, r, tsLastCol);
+                    wsTs.getCell(r, tsRightLabelCol + 6).value = tsMetaRight[idx][1];
+                    wsTs.getCell(r, tsRightLabelCol + 6).font = idx === 3 ? fontBold : fontBase;
+                    wsTs.getCell(r, tsRightLabelCol + 6).border = { bottom: { style: 'thin', color: { argb: 'FF000000' } } };
+                });
+
+                // Timesheet Matrix Header (Row 11)
+                const tsHeaderRow = 11;
+                wsTs.getRow(tsHeaderRow).height = 20;
+                wsTs.mergeCells(tsHeaderRow, 1, tsHeaderRow, 7);
+                const dateHdr = wsTs.getCell(tsHeaderRow, 1);
+                dateHdr.value = 'Date';
+                dateHdr.font = fontBold;
+                dateHdr.fill = fillHeader;
+                dateHdr.alignment = { horizontal: 'left', vertical: 'middle' };
+                applyRowBorder(wsTs, tsHeaderRow, 1, 7, thinBorder);
+
+                tsDates.forEach((d, idx) => {
+                    const col = 8 + idx;
+                    const cell = wsTs.getCell(tsHeaderRow, col);
+                    cell.value = d.getUTCDate();
+                    cell.font = fontBold;
+                    cell.fill = (d.getUTCDay() === 0 || d.getUTCDay() === 6) ? fillWeekend : fillHeader;
+                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    cell.border = thinBorder;
+                });
+
+                // Timesheet Matrix Rows (Rows 12-19)
+                const activeDateSet = new Set(groupedData.map(g => g.dateKey));
+                const tsCodes = [
+                    ['WH', '- Work Hours'],
+                    ['OT', '- Over Time'],
+                    ['H', '- Holidays'],
+                    ['AL', '- Annual Leave'],
+                    ['S', '- Sick Leave'],
+                    ['U', '- Unpaid Leave'],
+                    ['C', '- Comp. Off'],
+                    ['W', '- Weekend']
+                ];
+                let tsTotalHours = 0;
+                let tsTotalDays = 0;
+                tsDates.forEach(d => {
+                    if (activeDateSet.has(toDateKey(d))) {
+                        tsTotalHours += 8;
+                        tsTotalDays += 1;
+                    }
+                });
+
+                tsCodes.forEach((pair, rIdx) => {
+                    const r = 12 + rIdx;
+                    wsTs.getRow(r).height = 17;
+                    wsTs.getCell(r, 1).value = pair[0];
+                    wsTs.getCell(r, 1).font = fontBold;
+                    wsTs.getCell(r, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+                    wsTs.getCell(r, 1).border = thinBorder;
+
+                    wsTs.mergeCells(r, 2, r, 7);
+                    wsTs.getCell(r, 2).value = pair[1];
+                    wsTs.getCell(r, 2).font = fontBase;
+                    wsTs.getCell(r, 2).alignment = { horizontal: 'left', vertical: 'middle' };
+                    applyRowBorder(wsTs, r, 2, 7, thinBorder);
+
+                    tsDates.forEach((d, cIdx) => {
+                        const col = 8 + cIdx;
+                        const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                        const key = toDateKey(d);
+                        const cell = wsTs.getCell(r, col);
+                        if (pair[0] === 'WH' && activeDateSet.has(key)) cell.value = 8;
+                        if (pair[0] === 'W' && isWk) cell.value = 'W';
+                        cell.font = fontBase;
+                        if (isWk) cell.fill = fillWeekend;
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        cell.border = thinBorder;
+                    });
+                });
+
+                // Total Row (Row 20)
+                const tsTotRow = 20;
+                wsTs.getRow(tsTotRow).height = 18;
+                wsTs.mergeCells(tsTotRow, 1, tsTotRow, 7);
+                wsTs.getCell(tsTotRow, 1).value = 'Total';
+                wsTs.getCell(tsTotRow, 1).font = fontBold;
+                wsTs.getCell(tsTotRow, 1).fill = fillLightBlue;
+                applyRowBorder(wsTs, tsTotRow, 1, 7, thinBorder);
+                tsDates.forEach((d, cIdx) => {
+                    const col = 8 + cIdx;
+                    const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                    const key = toDateKey(d);
+                    const cell = wsTs.getCell(tsTotRow, col);
+                    if (!isWk && activeDateSet.has(key)) cell.value = 8;
+                    cell.font = fontBold;
+                    cell.fill = fillLightBlue;
+                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    cell.border = thinBorder;
+                });
+
+                // Note below table
+                wsTs.mergeCells(21, 1, 21, tsLastCol);
+                wsTs.getCell(21, 1).value = 'Please write the corresponding alphabets (AL for Annual Leave, S for Sick Leave, C for Comp Off, etc) against the appropriate date.';
+                wsTs.getCell(21, 1).font = { name: 'Calibri', size: 9, italic: true };
+                wsTs.getCell(21, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+                wsTs.getCell(21, 1).border = { bottom: { style: 'medium', color: { argb: 'FF000000' } } };
+
+                // RECAP Table (Rows 23-31)
+                const rcStart = 23;
+                wsTs.mergeCells(rcStart, 1, rcStart, 7);
+                wsTs.getCell(rcStart, 1).value = 'RECAP';
+                wsTs.getCell(rcStart, 1).font = fontBold;
+                wsTs.getCell(rcStart, 1).fill = fillHeader;
+                applyRowBorder(wsTs, rcStart, 1, 7, thinBorder);
+                wsTs.mergeCells(rcStart, 8, rcStart, 9);
+                wsTs.getCell(rcStart, 8).value = 'HOURS';
+                wsTs.getCell(rcStart, 8).font = fontBold;
+                wsTs.getCell(rcStart, 8).fill = fillHeader;
+                wsTs.getCell(rcStart, 8).alignment = { horizontal: 'center' };
+                applyRowBorder(wsTs, rcStart, 8, 9, thinBorder);
+                wsTs.mergeCells(rcStart, 10, rcStart, 11);
+                wsTs.getCell(rcStart, 10).value = 'Days';
+                wsTs.getCell(rcStart, 10).font = fontBold;
+                wsTs.getCell(rcStart, 10).fill = fillHeader;
+                wsTs.getCell(rcStart, 10).alignment = { horizontal: 'center' };
+                applyRowBorder(wsTs, rcStart, 10, 11, thinBorder);
+
+                const recapItems = [
+                    ['WH', '- Work Hours', tsTotalHours, tsTotalDays],
+                    ['OT', '- Over Time', 0, 0],
+                    ['H', '- Holidays', '', 0],
+                    ['AL', '- Annual Leave', '', 0],
+                    ['S', '- Sick Leave', '', 0],
+                    ['U', '- Unpaid Leave', '', 0],
+                    ['C', '- Comp. Off', '', 0]
+                ];
+                recapItems.forEach((it, idx) => {
+                    const r = rcStart + 1 + idx;
+                    wsTs.getCell(r, 1).value = it[0];
+                    wsTs.getCell(r, 1).font = fontBold;
+                    wsTs.getCell(r, 1).alignment = { horizontal: 'center' };
+                    wsTs.getCell(r, 1).border = thinBorder;
+                    wsTs.mergeCells(r, 2, r, 7);
+                    wsTs.getCell(r, 2).value = it[1];
+                    wsTs.getCell(r, 2).font = fontBase;
+                    applyRowBorder(wsTs, r, 2, 7, thinBorder);
+                    wsTs.mergeCells(r, 8, r, 9);
+                    wsTs.getCell(r, 8).value = it[2];
+                    wsTs.getCell(r, 8).alignment = { horizontal: 'center' };
+                    applyRowBorder(wsTs, r, 8, 9, thinBorder);
+                    wsTs.mergeCells(r, 10, r, 11);
+                    wsTs.getCell(r, 10).value = it[3];
+                    wsTs.getCell(r, 10).alignment = { horizontal: 'center' };
+                    applyRowBorder(wsTs, r, 10, 11, thinBorder);
+                });
+                const rcTotRow = rcStart + 8;
+                wsTs.mergeCells(rcTotRow, 1, rcTotRow, 7);
+                wsTs.getCell(rcTotRow, 1).value = 'TOTAL';
+                wsTs.getCell(rcTotRow, 1).font = fontBold;
+                wsTs.getCell(rcTotRow, 1).fill = fillLightBlue;
+                applyRowBorder(wsTs, rcTotRow, 1, 7, thinBorder);
+                wsTs.mergeCells(rcTotRow, 8, rcTotRow, 9);
+                wsTs.getCell(rcTotRow, 8).value = tsTotalHours;
+                wsTs.getCell(rcTotRow, 8).font = fontBold;
+                wsTs.getCell(rcTotRow, 8).fill = fillLightBlue;
+                wsTs.getCell(rcTotRow, 8).alignment = { horizontal: 'center' };
+                applyRowBorder(wsTs, rcTotRow, 8, 9, thinBorder);
+                wsTs.mergeCells(rcTotRow, 10, rcTotRow, 11);
+                wsTs.getCell(rcTotRow, 10).value = tsTotalDays;
+                wsTs.getCell(rcTotRow, 10).font = fontBold;
+                wsTs.getCell(rcTotRow, 10).fill = fillLightBlue;
+                wsTs.getCell(rcTotRow, 10).alignment = { horizontal: 'center' };
+                applyRowBorder(wsTs, rcTotRow, 10, 11, thinBorder);
+
+                // Signature Block & Stamp Box on Right
+                const sigColStart = 13;
+                const stampStart = Math.max(sigColStart + 18, tsLastCol - 5);
+                wsTs.mergeCells(rcStart, sigColStart, rcStart, stampStart - 2);
+                wsTs.getCell(rcStart, sigColStart).value = 'I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD';
+                wsTs.getCell(rcStart, sigColStart).font = { name: 'Calibri', size: 9, bold: true };
+                wsTs.mergeCells(rcStart + 1, sigColStart, rcStart + 1, stampStart - 2);
+                wsTs.getCell(rcStart + 1, sigColStart).value = `FROM ${cfg.monthFrom} TO ${cfg.monthTo}`;
+                wsTs.getCell(rcStart + 1, sigColStart).font = { name: 'Calibri', size: 9, bold: true };
+
+                const sigLabels = ['Employee', 'Supervisor', 'Departemen Head'];
+                const sigNames = [cfg.employeeName, cfg.supervisor, cfg.deptHeadName];
+                const sigSpan = Math.max(4, Math.floor((stampStart - 2 - sigColStart) / 3));
+                sigLabels.forEach((lbl, idx) => {
+                    const sc = sigColStart + idx * sigSpan;
+                    const ec = sc + sigSpan - 1;
+                    wsTs.mergeCells(rcStart + 2, sc, rcStart + 2, ec);
+                    wsTs.getCell(rcStart + 2, sc).value = lbl;
+                    wsTs.getCell(rcStart + 2, sc).font = fontBold;
+                    wsTs.getCell(rcStart + 2, sc).alignment = { horizontal: 'center' };
+
+                    wsTs.mergeCells(rcStart + 6, sc, rcStart + 6, ec);
+                    wsTs.getCell(rcStart + 6, sc).value = sigNames[idx];
+                    wsTs.getCell(rcStart + 6, sc).font = fontBold;
+                    wsTs.getCell(rcStart + 6, sc).alignment = { horizontal: 'center' };
+                    wsTs.getCell(rcStart + 6, sc).border = { top: { style: 'thin', color: { argb: 'FF000000' } } };
+
+                    wsTs.mergeCells(rcStart + 7, sc, rcStart + 7, ec);
+                    wsTs.getCell(rcStart + 7, sc).value = cfg.signDate;
+                    wsTs.getCell(rcStart + 7, sc).font = { name: 'Calibri', size: 9 };
+                    wsTs.getCell(rcStart + 7, sc).alignment = { horizontal: 'center' };
+                });
+
+                // Empty Stamp / Keterangan Box (draw all 4 outer borders cleanly without merge conflict)
+                const thinBlackSide = { style: 'thin', color: { argb: 'FF000000' } };
+                for (let rr = rcStart; rr <= rcTotRow; rr++) {
+                    for (let cc = stampStart; cc <= tsLastCol; cc++) {
+                        const cellBorder = {};
+                        if (rr === rcStart) cellBorder.top = thinBlackSide;
+                        if (rr === rcTotRow) cellBorder.bottom = thinBlackSide;
+                        if (cc === stampStart) cellBorder.left = thinBlackSide;
+                        if (cc === tsLastCol) cellBorder.right = thinBlackSide;
+                        if (Object.keys(cellBorder).length > 0) {
+                            wsTs.getCell(rr, cc).border = cellBorder;
+                        }
+                    }
+                }
+
+                // =========================================================================
+                // SHEET 2: MANDAYS CONSUMPTION REPORT
+                // =========================================================================
+                const ws = workbook.addWorksheet('MANDAYS CONSUMPTION REPORT', {
+                    views: [{ showGridLines: false }],
+                    pageSetup: {
+                        paperSize: 9,
+                        orientation: 'landscape',
+                        fitToPage: true,
+                        fitToWidth: 1,
+                        fitToHeight: 0,
+                        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }
+                    }
+                });
+
+                // 37 Columns (A..AK)
+                ws.columns = Array.from({ length: 37 }, (_, i) => ({
+                    width: i === 0 ? 5 : (i <= 2 ? 6.5 : (i <= 18 ? 3.5 : 3.2))
+                }));
+
+                // Header rows tall enough so logos never clip
+                ws.getRow(1).height = 24;
+                ws.getRow(2).height = 28;
+                ws.getRow(3).height = 24;
+                ws.getRow(4).height = 18;
+
+                ws.addImage(pegadaianImgId, { tl: { col: 0.2, row: 0.3 }, ext: { width: 155, height: 42 } });
+                ws.addImage(pojImgId, { tl: { col: 25, row: 0.3 }, ext: { width: 180, height: 36 } });
+
+                // Title & Company
+                ws.mergeCells('A2:AK2');
+                ws.getCell('A2').value = 'MANDAYS CONSUMPTION REPORT';
+                ws.getCell('A2').font = { name: 'Calibri', size: 14, bold: true };
+                ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
+
+                ws.mergeCells('A3:AK3');
+                ws.getCell('A3').value = cfg.companyName;
+                ws.getCell('A3').font = { name: 'Calibri', size: 12, bold: true };
+                ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
+
+                // Metadata rows (Rows 6-9)
+                tsMetaLeft.forEach((pair, idx) => {
+                    const r = 6 + idx;
+                    ws.getRow(r).height = 16;
+                    ws.mergeCells(r, 1, r, 4);
+                    ws.getCell(r, 1).value = pair[0];
+                    ws.getCell(r, 1).font = fontBase;
+                    ws.getCell(r, 5).value = ':';
+                    ws.mergeCells(r, 6, r, 18);
+                    ws.getCell(r, 6).value = pair[1];
+                    ws.getCell(r, 6).font = idx === 0 ? fontBold : fontBase;
+                    ws.getCell(r, 6).border = { bottom: { style: 'thin', color: { argb: 'FF000000' } } };
+
+                    ws.mergeCells(r, 20, r, 24);
+                    ws.getCell(r, 20).value = tsMetaRight[idx][0];
+                    ws.getCell(r, 20).font = fontBase;
+                    ws.getCell(r, 25).value = ':';
+                    ws.mergeCells(r, 26, r, 37);
+                    ws.getCell(r, 26).value = tsMetaRight[idx][1];
+                    ws.getCell(r, 26).font = idx === 3 ? fontBold : fontBase;
+                    ws.getCell(r, 26).border = { bottom: { style: 'thin', color: { argb: 'FF000000' } } };
+                });
+
+                // Section A: Regular
+                ws.getCell(11, 1).value = 'A. Regular';
+                ws.getCell(11, 1).font = fontBold;
+
+                const mdHdrRow = 12;
+                ws.getRow(mdHdrRow).height = 24;
+                const mdHeaders = [
+                    [1, 1, 'No.'],
+                    [2, 3, 'Date'],
+                    [4, 18, 'Description'],
+                    [19, 21, 'Duration of Work\n(Mandays)'],
+                    [22, 29, "JIRA's Link"],
+                    [30, 33, 'CRF/G-Canvas No.'],
+                    [34, 37, 'Ket.']
+                ];
+                mdHeaders.forEach(([sc, ec, text]) => {
+                    if (ec > sc) ws.mergeCells(mdHdrRow, sc, mdHdrRow, ec);
+                    const cell = ws.getCell(mdHdrRow, sc);
+                    cell.value = text;
+                    cell.font = fontBold;
+                    cell.fill = fillHeader;
+                    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                    applyRowBorder(ws, mdHdrRow, sc, ec, thinBorder);
+                });
+
+                // Data rows
+                let curRow = 13;
+                const dateFmt = excelDateFormatSelect.value;
+                groupedData.forEach((group, gIdx) => {
+                    const startR = curRow;
+                    const formattedDate = formatDateDisplay(group.dateObj, dateFmt);
+                    group.items.forEach((item) => {
+                        const r = curRow;
+                        ws.mergeCells(r, 4, r, 18);
+                        ws.getCell(r, 4).value = item.summary;
+                        ws.getCell(r, 4).font = fontBase;
+                        ws.getCell(r, 4).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+                        applyRowBorder(ws, r, 4, 18, thinBorder);
+
+                        const url = buildJiraUrl(item.issueKey);
+                        ws.mergeCells(r, 22, r, 29);
+                        const linkCell = ws.getCell(r, 22);
+                        linkCell.value = url ? { text: url, hyperlink: url } : item.issueKey;
+                        linkCell.font = url ? { name: 'Calibri', size: 9, color: { argb: 'FF1D4ED8' }, underline: true } : { name: 'Calibri', size: 9 };
+                        linkCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                        applyRowBorder(ws, r, 22, 29, thinBorder);
+
+                        ws.mergeCells(r, 30, r, 33);
+                        applyRowBorder(ws, r, 30, 33, thinBorder);
+                        ws.mergeCells(r, 34, r, 37);
+                        applyRowBorder(ws, r, 34, 37, thinBorder);
+
+                        ws.getRow(r).height = estimateRowHeight(item.summary, 66, 15.5);
+                        curRow++;
+                    });
+                    const endR = curRow - 1;
+                    if (endR > startR) {
+                        ws.mergeCells(startR, 1, endR, 1);
+                        ws.mergeCells(startR, 2, endR, 3);
+                        ws.mergeCells(startR, 19, endR, 21);
+                    } else {
+                        ws.mergeCells(startR, 2, startR, 3);
+                        ws.mergeCells(startR, 19, startR, 21);
+                    }
+                    ws.getCell(startR, 1).value = gIdx + 1;
+                    ws.getCell(startR, 1).font = fontBold;
+                    ws.getCell(startR, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    ws.getCell(startR, 2).value = formattedDate;
+                    ws.getCell(startR, 2).font = fontBase;
+                    ws.getCell(startR, 2).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    ws.getCell(startR, 19).value = 1;
+                    ws.getCell(startR, 19).font = fontBold;
+                    ws.getCell(startR, 19).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    for (let rr = startR; rr <= endR; rr++) {
+                        ws.getCell(rr, 1).border = thinBorder;
+                        applyRowBorder(ws, rr, 2, 3, thinBorder);
+                        applyRowBorder(ws, rr, 4, 18, thinBorder);
+                        applyRowBorder(ws, rr, 19, 21, thinBorder);
+                        applyRowBorder(ws, rr, 22, 29, thinBorder);
+                        applyRowBorder(ws, rr, 30, 33, thinBorder);
+                        applyRowBorder(ws, rr, 34, 37, thinBorder);
+                    }
+                });
+
+                // Total Mandays Reguler
+                const totalMd = groupedData.length;
+                const totalHr = totalMd * 8;
+                ws.mergeCells(curRow, 1, curRow, 18);
+                ws.getCell(curRow, 1).value = 'Total Mandays Reguler';
+                ws.getCell(curRow, 1).font = fontBold;
+                ws.getCell(curRow, 1).fill = fillLightBlue;
+                ws.getCell(curRow, 1).alignment = { horizontal: 'right', vertical: 'middle' };
+                applyRowBorder(ws, curRow, 1, 18, thinBorder);
+                ws.mergeCells(curRow, 19, curRow, 21);
+                ws.getCell(curRow, 19).value = totalMd;
+                ws.getCell(curRow, 19).font = fontBold;
+                ws.getCell(curRow, 19).fill = fillLightBlue;
+                ws.getCell(curRow, 19).alignment = { horizontal: 'center', vertical: 'middle' };
+                applyRowBorder(ws, curRow, 19, 21, thinBorder);
+                ws.mergeCells(curRow, 22, curRow, 37);
+                ws.getCell(curRow, 22).fill = fillLightBlue;
+                applyRowBorder(ws, curRow, 22, 37, thinBorder);
+                curRow += 2;
+
+                // Section B: Overtime
+                ws.getCell(curRow, 1).value = 'B. Overtime';
+                ws.getCell(curRow, 1).font = fontBold;
+                curRow++;
+                ws.getRow(curRow).height = 24;
+                const otHeaders = [
+                    [1, 1, 'No.'],
+                    [2, 3, 'Date'],
+                    [4, 18, 'Description'],
+                    [19, 21, 'Duration of Work\n(Hours)'],
+                    [22, 29, "JIRA's Link"],
+                    [30, 33, 'CRF/G-Canvas No.'],
+                    [34, 37, 'Ket./ Nomor\nSurat Tugas']
+                ];
+                otHeaders.forEach(([sc, ec, text]) => {
+                    if (ec > sc) ws.mergeCells(curRow, sc, curRow, ec);
+                    const cell = ws.getCell(curRow, sc);
+                    cell.value = text;
+                    cell.font = fontBold;
+                    cell.fill = fillHeader;
+                    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                    applyRowBorder(ws, curRow, sc, ec, thinBorder);
+                });
+                curRow++;
+                for (let i = 1; i <= 3; i++) {
+                    ws.getRow(curRow).height = 18;
+                    ws.getCell(curRow, 1).value = i;
+                    ws.getCell(curRow, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+                    ws.getCell(curRow, 1).border = thinBorder;
+                    ws.mergeCells(curRow, 2, curRow, 3); applyRowBorder(ws, curRow, 2, 3, thinBorder);
+                    ws.mergeCells(curRow, 4, curRow, 18); applyRowBorder(ws, curRow, 4, 18, thinBorder);
+                    ws.mergeCells(curRow, 19, curRow, 21); applyRowBorder(ws, curRow, 19, 21, thinBorder);
+                    ws.mergeCells(curRow, 22, curRow, 29); applyRowBorder(ws, curRow, 22, 29, thinBorder);
+                    ws.mergeCells(curRow, 30, curRow, 33); applyRowBorder(ws, curRow, 30, 33, thinBorder);
+                    ws.mergeCells(curRow, 34, curRow, 37); applyRowBorder(ws, curRow, 34, 37, thinBorder);
+                    curRow++;
+                }
+                ['Total Hours Overtime', 'Total Days Overtime'].forEach(lbl => {
+                    ws.mergeCells(curRow, 1, curRow, 18);
+                    ws.getCell(curRow, 1).value = lbl;
+                    ws.getCell(curRow, 1).font = fontBold;
+                    ws.getCell(curRow, 1).fill = fillLightBlue;
+                    ws.getCell(curRow, 1).alignment = { horizontal: 'right', vertical: 'middle' };
+                    applyRowBorder(ws, curRow, 1, 18, thinBorder);
+                    ws.mergeCells(curRow, 19, curRow, 21);
+                    ws.getCell(curRow, 19).value = 0;
+                    ws.getCell(curRow, 19).font = fontBold;
+                    ws.getCell(curRow, 19).fill = fillLightBlue;
+                    ws.getCell(curRow, 19).alignment = { horizontal: 'center', vertical: 'middle' };
+                    applyRowBorder(ws, curRow, 19, 21, thinBorder);
+                    ws.mergeCells(curRow, 22, curRow, 37);
+                    ws.getCell(curRow, 22).fill = fillLightBlue;
+                    applyRowBorder(ws, curRow, 22, 37, thinBorder);
+                    curRow++;
+                });
+                curRow++;
+
+                // RECAP & Signature & Stamp Box
+                const mdRcStart = curRow;
+                ws.mergeCells(mdRcStart, 1, mdRcStart, 6);
+                ws.getCell(mdRcStart, 1).value = 'RECAP';
+                ws.getCell(mdRcStart, 1).font = fontBold;
+                ws.getCell(mdRcStart, 1).fill = fillHeader;
+                applyRowBorder(ws, mdRcStart, 1, 6, thinBorder);
+                ws.mergeCells(mdRcStart, 7, mdRcStart, 9);
+                ws.getCell(mdRcStart, 7).value = 'Hours';
+                ws.getCell(mdRcStart, 7).font = fontBold;
+                ws.getCell(mdRcStart, 7).fill = fillHeader;
+                ws.getCell(mdRcStart, 7).alignment = { horizontal: 'center' };
+                applyRowBorder(ws, mdRcStart, 7, 9, thinBorder);
+                ws.mergeCells(mdRcStart, 10, mdRcStart, 12);
+                ws.getCell(mdRcStart, 10).value = 'Days';
+                ws.getCell(mdRcStart, 10).font = fontBold;
+                ws.getCell(mdRcStart, 10).fill = fillHeader;
+                ws.getCell(mdRcStart, 10).alignment = { horizontal: 'center' };
+                applyRowBorder(ws, mdRcStart, 10, 12, thinBorder);
+
+                [
+                    ['REG - Work Hours', totalHr, totalMd, false],
+                    ['OT - Over Time', 0, 0, false],
+                    ['TOTAL', totalHr, totalMd, true]
+                ].forEach(([lbl, h, d, isTot], i) => {
+                    const rr = mdRcStart + 1 + i;
+                    ws.mergeCells(rr, 1, rr, 6);
+                    ws.getCell(rr, 1).value = lbl;
+                    ws.getCell(rr, 1).font = isTot ? fontBold : fontBase;
+                    if (isTot) ws.getCell(rr, 1).fill = fillLightBlue;
+                    applyRowBorder(ws, rr, 1, 6, thinBorder);
+                    ws.mergeCells(rr, 7, rr, 9);
+                    ws.getCell(rr, 7).value = h;
+                    ws.getCell(rr, 7).font = isTot ? fontBold : fontBase;
+                    ws.getCell(rr, 7).alignment = { horizontal: 'center' };
+                    if (isTot) ws.getCell(rr, 7).fill = fillLightBlue;
+                    applyRowBorder(ws, rr, 7, 9, thinBorder);
+                    ws.mergeCells(rr, 10, rr, 12);
+                    ws.getCell(rr, 10).value = d;
+                    ws.getCell(rr, 10).font = isTot ? fontBold : fontBase;
+                    ws.getCell(rr, 10).alignment = { horizontal: 'center' };
+                    if (isTot) ws.getCell(rr, 10).fill = fillLightBlue;
+                    applyRowBorder(ws, rr, 10, 12, thinBorder);
+                });
+
+                ws.mergeCells(mdRcStart, 14, mdRcStart, 31);
+                ws.getCell(mdRcStart, 14).value = 'I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD';
+                ws.getCell(mdRcStart, 14).font = { name: 'Calibri', size: 9, bold: true };
+                ws.mergeCells(mdRcStart + 1, 14, mdRcStart + 1, 31);
+                ws.getCell(mdRcStart + 1, 14).value = `FROM ${cfg.monthFrom} TO ${cfg.monthTo}`;
+                ws.getCell(mdRcStart + 1, 14).font = { name: 'Calibri', size: 9, bold: true };
+
+                sigLabels.forEach((lbl, idx) => {
+                    const sc = 14 + idx * 6;
+                    const ec = sc + 5;
+                    ws.mergeCells(mdRcStart + 2, sc, mdRcStart + 2, ec);
+                    ws.getCell(mdRcStart + 2, sc).value = lbl;
+                    ws.getCell(mdRcStart + 2, sc).font = fontBold;
+                    ws.getCell(mdRcStart + 2, sc).alignment = { horizontal: 'center' };
+
+                    ws.mergeCells(mdRcStart + 6, sc, mdRcStart + 6, ec);
+                    ws.getCell(mdRcStart + 6, sc).value = sigNames[idx];
+                    ws.getCell(mdRcStart + 6, sc).font = fontBold;
+                    ws.getCell(mdRcStart + 6, sc).alignment = { horizontal: 'center' };
+                    ws.getCell(mdRcStart + 6, sc).border = { top: { style: 'thin', color: { argb: 'FF000000' } } };
+
+                    ws.mergeCells(mdRcStart + 7, sc, mdRcStart + 7, ec);
+                    ws.getCell(mdRcStart + 7, sc).value = cfg.signDate;
+                    ws.getCell(mdRcStart + 7, sc).font = { name: 'Calibri', size: 9 };
+                    ws.getCell(mdRcStart + 7, sc).alignment = { horizontal: 'center' };
+                });
+
+                // Empty Stamp / Keterangan Box next to Dept. Head (draw all 4 outer borders cleanly)
+                const mdStampEnd = mdRcStart + 7;
+                for (let rr = mdRcStart; rr <= mdStampEnd; rr++) {
+                    for (let cc = 32; cc <= 37; cc++) {
+                        const cellBorder = {};
+                        if (rr === mdRcStart) cellBorder.top = thinBlackSide;
+                        if (rr === mdStampEnd) cellBorder.bottom = thinBlackSide;
+                        if (cc === 32) cellBorder.left = thinBlackSide;
+                        if (cc === 37) cellBorder.right = thinBlackSide;
+                        if (Object.keys(cellBorder).length > 0) {
+                            ws.getCell(rr, cc).border = cellBorder;
+                        }
+                    }
+                }
+
+                // Generate and download the Excel file
+                const buffer = await workbook.xlsx.writeBuffer();
+                const blob = new Blob([buffer], {
+                    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                const safeEmpName = (cfg.employeeName || 'REPORT').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().replace(/\s+/g, '_');
+                a.download = `MANDAYS_REPORT_${safeEmpName}.xlsx`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showToast('File Excel (.xlsx) berhasil diunduh.');
+            } catch (err) {
+                console.error(err);
+                showToast('Gagal membuat file Excel: ' + (err.message || err), 'error');
+            } finally {
+                downloadExcelBtn.disabled = false;
+                downloadExcelBtn.innerHTML = originalBtnHtml;
+            }
+        });
+
+        // Re-render previews live when header configuration inputs change
+        [
+            'companyName', 'clientSite', 'workUnit', 'deptHeadName',
+            'supervisor', 'squad', 'employeeName', 'employeeNo',
+            'monthFrom', 'monthTo', 'signDate'
+        ].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('input', () => {
+                    if (groupedData.length > 0) {
+                        renderMandaysMetaAndRecap();
+                        renderTimesheetPreview();
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
