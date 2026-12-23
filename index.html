@@ -20,7 +20,7 @@
     <style>
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #f4f7fb;
+            background: radial-gradient(circle at top, #eef4ff 0%, #f4f7fb 45%, #eef2f7 100%);
         }
         .drop-zone-active {
             border-color: #1d4ed8 !important;
@@ -52,7 +52,7 @@
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
-            header, footer, #toast, .print-hidden,
+            header, footer, #toast, #overtimeModal, .print-hidden,
             main > div:first-of-type {
                 display: none !important;
             }
@@ -88,24 +88,18 @@
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
 
     <!-- Header -->
-    <header class="bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 text-white shadow-md">
+    <header class="bg-gradient-to-r from-slate-950 via-blue-900 to-indigo-900 text-white shadow-lg border-b border-white/10">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <div class="bg-white/10 p-2.5 rounded-xl border border-white/20">
+            <div class="flex items-center gap-3.5">
+                <div class="bg-white/10 backdrop-blur-sm p-2.5 rounded-2xl border border-white/15 shadow-inner">
                     <svg class="w-7 h-7 text-blue-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
                 </div>
                 <div>
                     <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Jira ke Mandays Consumption Report</h1>
-                    <p class="text-blue-200 text-xs sm:text-sm">Konverter CSV Jira ke Template Excel Resmi (37 Kolom A–AK)</p>
+                    <p class="text-blue-200/90 text-xs sm:text-sm">Konverter CSV Jira ke Template Excel &amp; PDF</p>
                 </div>
-            </div>
-            <div class="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-full text-xs font-medium text-blue-100 border border-white/15">
-                <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-                <span>100% Proses Lokal di Browser</span>
             </div>
         </div>
     </header>
@@ -119,12 +113,175 @@
             <span id="toast-message" class="text-sm font-medium"></span>
         </div>
 
+        <!-- Overtime Modal -->
+        <div id="overtimeModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Kelola Data Overtime (Lembur)</h3>
+                        <p class="text-xs text-slate-500">Data akan tersinkron otomatis ke baris OT Timesheet, B. Overtime, RECAP, PDF, dan Excel.</p>
+                    </div>
+                    <button id="closeOvertimeModalBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-[#D9E1F2] text-slate-900 font-bold">
+                                    <th class="border border-slate-300 px-2 py-2 w-10 text-center">#</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-36">Tanggal</th>
+                                    <th class="border border-slate-300 px-2 py-2">Deskripsi Pekerjaan</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-24 text-center">Jam (Hours)</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-40">JIRA Key / Link</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-28">CRF / No. Surat</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-12 text-center">Hapus</th>
+                                </tr>
+                            </thead>
+                            <tbody id="overtimeModalBody"></tbody>
+                        </table>
+                    </div>
+                    <button id="addOvertimeRowBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 transition cursor-pointer">
+                        + Tambah Baris Lembur
+                    </button>
+                </div>
+                <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                    <p id="overtimeSummaryText" class="text-xs font-semibold text-slate-700">Total: 0 Jam (0 Hari)</p>
+                    <div class="flex items-center gap-2">
+                        <button id="clearOvertimeBtn" type="button" class="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 cursor-pointer">
+                            Kosongkan
+                        </button>
+                        <button id="saveOvertimeBtn" type="button" class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl cursor-pointer">
+                            Simpan Overtime
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Leave & Holidays Modal (H, AL, S, U, C) -->
+        <div id="leaveModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Kelola Tanggal Merah / Cuti Bersama (H) &amp; Sakit (S)</h3>
+                        <p class="text-xs text-slate-500">Otomatis mendeteksi libur nasional &amp; cuti bersama Indonesia (termasuk 2026), plus bisa tambah/edit manual.</p>
+                    </div>
+                    <button id="closeLeaveModalBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 text-xs text-rose-900">
+                        <label class="inline-flex items-center gap-2 font-semibold cursor-pointer select-none">
+                            <input type="checkbox" id="autoHolidaysToggle" checked class="w-4 h-4 text-rose-600 rounded border-rose-300">
+                            <span>Auto-deteksi Tanggal Merah &amp; Cuti Bersama (H)</span>
+                        </label>
+                        <button id="addLeaveRowBtn" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 font-semibold text-rose-700 bg-white border border-rose-300 rounded-lg hover:bg-rose-100 cursor-pointer">
+                            + Tambah Tanggal (H / S / AL / U / C)
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-[#D9E1F2] text-slate-900 font-bold">
+                                    <th class="border border-slate-300 px-2 py-2 w-10 text-center">#</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-36">Tanggal</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-28 text-center">Kode</th>
+                                    <th class="border border-slate-300 px-2 py-2">Keterangan (Libur / Sakit)</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-20 text-center">Jam</th>
+                                    <th class="border border-slate-300 px-2 py-2 w-12 text-center">Hapus</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaveModalBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                    <p id="leaveSummaryText" class="text-xs font-semibold text-slate-700">H: 0 hari • S: 0 hari</p>
+                    <div class="flex items-center gap-2">
+                        <button id="clearManualLeaveBtn" type="button" class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 cursor-pointer">
+                            Reset Manual
+                        </button>
+                        <button id="saveLeaveBtn" type="button" class="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer">
+                            Simpan Cuti &amp; Libur
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Manual Jira Task Modal (Tambah / Edit / Hapus) -->
+        <div id="manualTaskModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                    <div>
+                        <h3 id="manualTaskModalTitle" class="text-base font-bold text-slate-900">Tambah Task Jira Manual</h3>
+                        <p class="text-xs text-slate-500">Menambahkan atau mengedit task di A. Regular &amp; Timesheet tanpa mengubah data CSV/Overtime/Cuti yang sudah ada.</p>
+                    </div>
+                    <button id="closeManualTaskModalBtn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="p-5 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="manualTaskDate" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal (Date)</label>
+                            <input type="date" id="manualTaskDate" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                        </div>
+                        <div>
+                            <label for="manualTaskKey" class="block text-xs font-semibold text-slate-700 mb-1">Issue Key / JIRA Link</label>
+                            <input type="text" id="manualTaskKey" placeholder="Contoh: BATB-1234" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="manualTaskSummary" class="block text-xs font-semibold text-slate-700 mb-1">Summary / Deskripsi Pekerjaan</label>
+                            <input type="text" id="manualTaskSummary" placeholder="Contoh: Revisi mapping IDOC SAP" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                        </div>
+                        <div>
+                            <label for="manualTaskStatus" class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                            <input type="text" id="manualTaskStatus" value="DONE" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                        </div>
+                        <div>
+                            <label for="manualTaskRef" class="block text-xs font-semibold text-slate-700 mb-1">CRF / Ket. (Opsional)</label>
+                            <input type="text" id="manualTaskRef" placeholder="Opsional" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                        </div>
+                        <div id="manualTaskOtWrapper" class="sm:col-span-2 pt-1">
+                            <label class="inline-flex items-center gap-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer select-none w-full">
+                                <input type="checkbox" id="manualTaskIsOvertime" class="w-4 h-4 text-amber-600 rounded border-amber-300">
+                                <span>Masuk ke Overtime (Weekend / Libur) — 1 tanggal tetap dihitung 8 jam (tidak menggandakan jam)</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                    <button id="deleteManualTaskBtn" type="button" class="hidden px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 cursor-pointer">
+                        Hapus Task
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button id="cancelManualTaskBtn" type="button" class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 cursor-pointer">
+                            Batal
+                        </button>
+                        <button id="saveManualTaskBtn" type="button" class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl cursor-pointer">
+                            Tambahkan Task
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Step 1 & 2 Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
             <!-- Left Column: Upload CSV / Paste CSV -->
             <div class="lg:col-span-5 space-y-6">
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="bg-white/95 backdrop-blur-xs rounded-2xl shadow-sm ring-1 ring-slate-200/80 border border-slate-200/80 p-5">
                     <div class="flex items-center justify-between mb-3">
                         <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
                             <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold">1</span>
@@ -152,7 +309,7 @@
                             </div>
                             <p class="text-sm font-semibold text-slate-700">Klik di sini untuk pilih file CSV</p>
                             <p class="text-xs text-slate-500 mt-1">atau tarik & lepas file ke kotak ini</p>
-                            <p class="text-[11px] text-slate-400 mt-3">Kolom: <code class="bg-slate-100 px-1 py-0.5 rounded">Issue key</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Summary</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Status</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Created</code></p>
+                            <p class="text-[11px] text-slate-400 mt-3">Kolom: <code class="bg-slate-100 px-1 py-0.5 rounded">Issue key</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Summary</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Status</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Created</code> (opsional: <code class="bg-slate-100 px-1 py-0.5 rounded">Overtime</code> / <code class="bg-slate-100 px-1 py-0.5 rounded">Labels</code>)</p>
                         </label>
                     </div>
 
@@ -190,7 +347,7 @@
                         <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
-                        Catatan Template Excel (37 Kolom A–AK)
+                        Catatan Template Excel
                     </div>
                     <ul class="list-disc pl-5 space-y-1 text-blue-800">
                         <li>Menghasilkan <strong>2 sheet</strong>: <code class="bg-white/70 px-1 rounded">PERHITUNGAN LEMBAR KERJA</code> (Timesheet) dan <code class="bg-white/70 px-1 rounded">MANDAYS CONSUMPTION REPORT</code>.</li>
@@ -202,7 +359,7 @@
             </div>
 
             <!-- Right Column: Header Configuration Form -->
-            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="lg:col-span-7 bg-white/95 backdrop-blur-xs rounded-2xl shadow-sm ring-1 ring-slate-200/80 border border-slate-200/80 p-5">
                 <h2 class="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
                     <span class="bg-blue-100 text-blue-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold">2</span>
                     Konfigurasi Header Laporan
@@ -284,9 +441,9 @@
         <div id="previewSection" class="hidden space-y-5">
 
             <!-- KPI Cards -->
-            <div class="print-hidden grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center gap-4">
-                    <div class="bg-blue-100 text-blue-700 p-3 rounded-xl">
+            <div class="print-hidden grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/70 border border-slate-200/80 p-4 flex items-center gap-4 hover:shadow-md transition">
+                    <div class="bg-blue-50 text-blue-700 p-3 rounded-xl border border-blue-100">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
                         </svg>
@@ -296,8 +453,8 @@
                         <p id="statTickets" class="text-2xl font-bold text-slate-900">0</p>
                     </div>
                 </div>
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center gap-4">
-                    <div class="bg-indigo-100 text-indigo-700 p-3 rounded-xl">
+                <div class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/70 border border-slate-200/80 p-4 flex items-center gap-4 hover:shadow-md transition">
+                    <div class="bg-indigo-50 text-indigo-700 p-3 rounded-xl border border-indigo-100">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
@@ -307,8 +464,8 @@
                         <p id="statMandays" class="text-2xl font-bold text-slate-900">0</p>
                     </div>
                 </div>
-                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center gap-4">
-                    <div class="bg-emerald-100 text-emerald-700 p-3 rounded-xl">
+                <div class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/70 border border-slate-200/80 p-4 flex items-center gap-4 hover:shadow-md transition">
+                    <div class="bg-emerald-50 text-emerald-700 p-3 rounded-xl border border-emerald-100">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
@@ -318,12 +475,23 @@
                         <p id="statHours" class="text-2xl font-bold text-slate-900">0</p>
                     </div>
                 </div>
+                <div class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/70 border border-slate-200/80 p-4 flex items-center gap-4 hover:shadow-md transition">
+                    <div class="bg-amber-50 text-amber-700 p-3 rounded-xl border border-amber-100">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Overtime</p>
+                        <p id="statOvertime" class="text-2xl font-bold text-slate-900">0 Jam</p>
+                    </div>
+                </div>
             </div>
 
             <!-- Filter & Preview Table Card -->
-            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/70 border border-slate-200/80 overflow-hidden">
                 <!-- Date Range Filter Bar -->
-                <div class="print-hidden p-4 border-b border-slate-200 bg-blue-50/60 space-y-3">
+                <div class="print-hidden p-4 border-b border-slate-200 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-slate-50/80 space-y-3">
                     <div class="flex flex-col lg:flex-row lg:items-end gap-3 justify-between">
                         <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 flex-grow">
                             <div class="flex-1 max-w-xs">
@@ -353,7 +521,7 @@
                             <input type="checkbox" id="includeWeekdaysToggle" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
                             <span>Tampilkan semua hari kerja dalam range (termasuk yang tidak ada tiket)</span>
                         </label>
-                        <p class="text-[11px] text-slate-500">Ubah tanggal langsung di kolom <strong>Date</strong> pada tabel di bawah jika diperlukan.</p>
+                        <p class="text-[11px] text-slate-500">Ubah tanggal langsung di kolom <strong>Date</strong> atau klik <strong>Edit / Hapus</strong> pada task di tab Mandays.</p>
                     </div>
                 </div>
 
@@ -374,6 +542,24 @@
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        <button id="openManualTaskModalBtn" type="button" class="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-3.5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                            + Task Jira
+                        </button>
+                        <button id="openLeaveModalBtn" type="button" class="inline-flex items-center justify-center gap-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold text-sm px-3.5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            Cuti &amp; Libur (H/S)
+                        </button>
+                        <button id="openOvertimeModalBtn" type="button" class="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                            </svg>
+                            Input Overtime
+                        </button>
                         <button id="downloadPdfBtn" type="button" class="inline-flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-semibold text-sm px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -554,12 +740,13 @@
                                 <table class="w-full text-[11px] border-collapse table-fixed">
                                     <colgroup>
                                         <col style="width: 4%;">
-                                        <col style="width: 12%;">
-                                        <col style="width: 34%;">
-                                        <col style="width: 9%;">
-                                        <col style="width: 22%;">
-                                        <col style="width: 10%;">
-                                        <col style="width: 9%;">
+                                        <col style="width: 11%;">
+                                        <col style="width: 31%;">
+                                        <col style="width: 8%;">
+                                        <col style="width: 20%;">
+                                        <col style="width: 8%;">
+                                        <col style="width: 7%;">
+                                        <col style="width: 11%;">
                                     </colgroup>
                                     <thead class="sticky top-0 z-10">
                                         <tr class="bg-[#D9E1F2] text-slate-900 font-bold">
@@ -570,6 +757,7 @@
                                             <th class="border border-slate-900 px-1.5 py-2 text-center">JIRA's Link</th>
                                             <th class="border border-slate-900 px-1.5 py-2 text-center leading-tight">CRF/G-Canvas<br>No.</th>
                                             <th class="border border-slate-900 px-1.5 py-2 text-center">Ket.</th>
+                                            <th class="border border-slate-900 px-1.5 py-2 text-center print-hidden">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody id="previewTableBody" class="bg-white"></tbody>
@@ -577,7 +765,7 @@
                                         <tr class="bg-[#D9E1F2] font-bold text-slate-900">
                                             <td colspan="3" class="border border-slate-900 px-3 py-1.5 text-right">Total Mandays Reguler</td>
                                             <td id="footTotalMandays" class="border border-slate-900 px-2 py-1.5 text-center">0</td>
-                                            <td colspan="3" class="border border-slate-900 px-2 py-1.5"></td>
+                                            <td colspan="4" class="border border-slate-900 px-2 py-1.5"></td>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -586,7 +774,10 @@
 
                         <!-- B. Overtime Section matching PDF -->
                         <div class="space-y-1 pt-2">
-                            <p class="text-xs font-bold text-slate-900">B. Overtime</p>
+                            <div class="flex items-center justify-between">
+                                <p class="text-xs font-bold text-slate-900">B. Overtime</p>
+                                <button id="editOvertimeInlineBtn" type="button" class="print-hidden text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer">+ Edit / Tambah Lembur</button>
+                            </div>
                             <table class="w-full text-[11px] border-collapse table-fixed">
                                 <colgroup>
                                     <col style="width: 4%;">
@@ -608,21 +799,7 @@
                                         <th class="border border-slate-900 px-1.5 py-1.5 text-center leading-tight">Ket./ Nomor<br>Surat Tugas</th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    <tr><td class="border border-slate-900 px-2 py-2.5 text-center">1</td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td></tr>
-                                    <tr><td class="border border-slate-900 px-2 py-2.5 text-center">2</td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td></tr>
-                                    <tr><td class="border border-slate-900 px-2 py-2.5 text-center">3</td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td><td class="border border-slate-900"></td></tr>
-                                    <tr class="bg-[#D9E1F2] font-bold">
-                                        <td colspan="3" class="border border-slate-900 px-3 py-1 text-right">Total Hours Overtime</td>
-                                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
-                                        <td colspan="3" class="border border-slate-900"></td>
-                                    </tr>
-                                    <tr class="bg-[#D9E1F2] font-bold">
-                                        <td colspan="3" class="border border-slate-900 px-3 py-1 text-right">Total Days Overtime</td>
-                                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
-                                        <td colspan="3" class="border border-slate-900"></td>
-                                    </tr>
-                                </tbody>
+                                <tbody id="overtimeTableBody"></tbody>
                             </table>
                         </div>
 
@@ -690,7 +867,7 @@
     <!-- Footer -->
     <footer class="border-t border-slate-200 bg-white mt-8">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500">
-            Konverter Jira ke Mandays Consumption Report &bull; Diproses 100% lokal di browser Anda.
+            Konverter Jira ke Mandays Consumption Report
         </div>
     </footer>
 
@@ -699,6 +876,36 @@
 
         let allGroupedData = [];
         let groupedData = [];
+        let overtimeEntries = []; // { dateKey, description, hours, jira, ref }
+        let manualLeaveEntries = []; // { dateKey, code: 'H'|'AL'|'S'|'U'|'C', note, hours }
+        let autoHolidaysEnabled = true;
+        let editingTaskRef = null; // { dateKey, itemIndex } saat mode edit task
+
+        // Kalender Libur Nasional & Cuti Bersama Indonesia (termasuk 2026)
+        const ID_HOLIDAYS_MAP = new Map([
+            ['2026-01-01', 'Tahun Baru 2026 Masehi'],
+            ['2026-01-16', 'Isra Mikraj Nabi Muhammad SAW'],
+            ['2026-02-17', 'Tahun Baru Imlek 2577 Kongzili'],
+            ['2026-03-19', 'Hari Suci Nyepi Tahun Baru Saka 1948'],
+            ['2026-03-20', 'Cuti Bersama Nyepi'],
+            ['2026-03-21', 'Idul Fitri 1447 H'],
+            ['2026-03-22', 'Idul Fitri 1447 H'],
+            ['2026-03-20', 'Cuti Bersama Idul Fitri'],
+            ['2026-03-23', 'Cuti Bersama Idul Fitri'],
+            ['2026-03-24', 'Cuti Bersama Idul Fitri'],
+            ['2026-04-03', 'Wafat Yesus Kristus'],
+            ['2026-05-01', 'Hari Buruh Internasional'],
+            ['2026-05-14', 'Kenaikan Yesus Kristus'],
+            ['2026-05-15', 'Cuti Bersama Kenaikan Yesus Kristus'],
+            ['2026-05-27', 'Idul Adha 1447 H'],
+            ['2026-05-31', 'Hari Raya Waisak 2570 BE'],
+            ['2026-06-01', 'Hari Lahir Pancasila'],
+            ['2026-06-16', 'Tahun Baru Islam 1448 H'],
+            ['2026-08-17', 'Proklamasi Kemerdekaan RI'],
+            ['2026-08-25', 'Maulid Nabi Muhammad SAW'],
+            ['2026-12-25', 'Hari Natal'],
+            ['2026-12-24', 'Cuti Bersama Natal']
+        ]);
         let totalTicketsCount = 0;
         let minDateKey = '';
         let maxDateKey = '';
@@ -736,8 +943,10 @@
         const statTickets = document.getElementById('statTickets');
         const statMandays = document.getElementById('statMandays');
         const statHours = document.getElementById('statHours');
+        const statOvertime = document.getElementById('statOvertime');
         const footTotalMandays = document.getElementById('footTotalMandays');
         const previewTableBody = document.getElementById('previewTableBody');
+        const overtimeTableBody = document.getElementById('overtimeTableBody');
         const downloadPdfBtn = document.getElementById('downloadPdfBtn');
         const downloadExcelBtn = document.getElementById('downloadExcelBtn');
         const previewTabMandays = document.getElementById('previewTabMandays');
@@ -753,7 +962,621 @@
         const mdLogoLeftContainer = document.getElementById('mdLogoLeftContainer');
         const mdLogoRightContainer = document.getElementById('mdLogoRightContainer');
 
-        // Custom logo upload handlers (synced to BOTH Timesheet & Mandays previews)
+        // Overtime Modal DOM
+        const overtimeModal = document.getElementById('overtimeModal');
+        const openOvertimeModalBtn = document.getElementById('openOvertimeModalBtn');
+        const closeOvertimeModalBtn = document.getElementById('closeOvertimeModalBtn');
+        const addOvertimeRowBtn = document.getElementById('addOvertimeRowBtn');
+        const overtimeModalBody = document.getElementById('overtimeModalBody');
+        const overtimeSummaryText = document.getElementById('overtimeSummaryText');
+        const clearOvertimeBtn = document.getElementById('clearOvertimeBtn');
+        const saveOvertimeBtn = document.getElementById('saveOvertimeBtn');
+        const editOvertimeInlineBtn = document.getElementById('editOvertimeInlineBtn');
+
+        // Leave & Holidays Modal DOM
+        const leaveModal = document.getElementById('leaveModal');
+        const openLeaveModalBtn = document.getElementById('openLeaveModalBtn');
+        const closeLeaveModalBtn = document.getElementById('closeLeaveModalBtn');
+        const addLeaveRowBtn = document.getElementById('addLeaveRowBtn');
+        const leaveModalBody = document.getElementById('leaveModalBody');
+        const leaveSummaryText = document.getElementById('leaveSummaryText');
+        const autoHolidaysToggle = document.getElementById('autoHolidaysToggle');
+        const clearManualLeaveBtn = document.getElementById('clearManualLeaveBtn');
+        const saveLeaveBtn = document.getElementById('saveLeaveBtn');
+
+        // Manual Jira Task Modal DOM
+        const manualTaskModal = document.getElementById('manualTaskModal');
+        const manualTaskModalTitle = document.getElementById('manualTaskModalTitle');
+        const openManualTaskModalBtn = document.getElementById('openManualTaskModalBtn');
+        const closeManualTaskModalBtn = document.getElementById('closeManualTaskModalBtn');
+        const cancelManualTaskBtn = document.getElementById('cancelManualTaskBtn');
+        const deleteManualTaskBtn = document.getElementById('deleteManualTaskBtn');
+        const saveManualTaskBtn = document.getElementById('saveManualTaskBtn');
+        const manualTaskDate = document.getElementById('manualTaskDate');
+        const manualTaskKey = document.getElementById('manualTaskKey');
+        const manualTaskSummary = document.getElementById('manualTaskSummary');
+        const manualTaskStatus = document.getElementById('manualTaskStatus');
+        const manualTaskRef = document.getElementById('manualTaskRef');
+        const manualTaskOtWrapper = document.getElementById('manualTaskOtWrapper');
+        const manualTaskIsOvertime = document.getElementById('manualTaskIsOvertime');
+
+        function normalizeDateKey(rawKey) {
+            if (!rawKey) return '';
+            const s = String(rawKey).trim();
+            const isoMatch = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+            if (isoMatch) {
+                const y = Number(isoMatch[1]);
+                const m = Number(isoMatch[2]);
+                const d = Number(isoMatch[3]);
+                if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+                    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                }
+            }
+            const parsed = parseDateKey(s);
+            if (parsed && !isNaN(parsed.getTime())) {
+                return toDateKey(parsed);
+            }
+            return '';
+        }
+
+        function getOvertimeTotals() {
+            const valid = overtimeEntries
+                .map(e => {
+                    if (!e) return null;
+                    const hrs = Number(e.hours);
+                    if (isNaN(hrs) || hrs <= 0) return null;
+                    const normKey = normalizeDateKey(e.dateKey);
+                    if (!normKey) return null;
+                    const dObj = parseDateKey(normKey);
+                    const isWeekend = Boolean(e.isWeekend) || (dObj && (dObj.getUTCDay() === 0 || dObj.getUTCDay() === 6));
+                    return { ...e, dateKey: normKey, hours: hrs, isWeekend };
+                })
+                .filter(Boolean);
+
+            const byDateHours = new Map();
+            valid.forEach(e => {
+                const nextSum = Number(((byDateHours.get(e.dateKey) || 0) + Number(e.hours || 0)).toFixed(2));
+                const cappedSum = e.isWeekend ? Math.min(nextSum, 8) : nextSum;
+                byDateHours.set(e.dateKey, cappedSum);
+            });
+
+            const totalHours = Array.from(byDateHours.values()).reduce((sum, h) => sum + Number(h || 0), 0);
+            const uniqueDates = new Set(valid.map(e => e.dateKey));
+            const totalDays = Number((totalHours / 8).toFixed(2));
+            return { totalHours, totalDays, uniqueDateCount: uniqueDates.size, byDateHours, valid };
+        }
+
+        function getLeaveMapByDate() {
+            const map = new Map();
+
+            if (autoHolidaysEnabled) {
+                ID_HOLIDAYS_MAP.forEach((note, key) => {
+                    const norm = normalizeDateKey(key);
+                    if (norm) {
+                        map.set(norm, { code: 'H', note, hours: 8, source: 'auto' });
+                    }
+                });
+            }
+
+            allGroupedData.forEach(g => {
+                const key = normalizeDateKey(g.dateKey);
+                if (!key) return;
+                const combined = (g.items || []).map(it => `${it.summary || ''} ${it.status || ''}`).join(' ').toLowerCase();
+                if (/\b(sick\s*leave|sakit|sick)\b/.test(combined)) {
+                    map.set(key, { code: 'S', note: 'Sick Leave (CSV)', hours: 8, source: 'csv' });
+                } else if (/\b(cuti\s*bersama|libur\s*nasional|holiday|tanggal\s*merah)\b/.test(combined) && !map.has(key)) {
+                    map.set(key, { code: 'H', note: 'Holiday (CSV)', hours: 8, source: 'csv' });
+                }
+            });
+
+            manualLeaveEntries.forEach(entry => {
+                const norm = normalizeDateKey(entry.dateKey);
+                if (!norm) return;
+                const code = String(entry.code || 'H').toUpperCase();
+                const hours = Number(entry.hours) > 0 ? Number(entry.hours) : 8;
+                map.set(norm, { code, note: entry.note || '', hours, source: 'manual' });
+            });
+
+            return map;
+        }
+
+        function getLeaveTotalsInRange(rangeDates) {
+            const leaveMap = getLeaveMapByDate();
+            const codes = ['H', 'AL', 'S', 'U', 'C'];
+            const stats = {};
+            codes.forEach(c => { stats[c] = { count: 0, hours: 0, days: 0 }; });
+
+            const datesToCheck = Array.isArray(rangeDates) && rangeDates.length > 0
+                ? rangeDates.map(d => toDateKey(d))
+                : Array.from(leaveMap.keys());
+
+            const uniqueDates = Array.from(new Set(datesToCheck));
+            uniqueDates.forEach(key => {
+                const info = leaveMap.get(key);
+                if (!info) return;
+                const dObj = parseDateKey(key);
+                const isWk = dObj && (dObj.getUTCDay() === 0 || dObj.getUTCDay() === 6);
+                if (info.code !== 'H' && isWk) return;
+                if (!stats[info.code]) stats[info.code] = { count: 0, hours: 0, days: 0 };
+                stats[info.code].count += 1;
+                stats[info.code].hours += Number(info.hours || 8);
+                stats[info.code].days = Number((stats[info.code].hours / 8).toFixed(2));
+            });
+
+            return { map: leaveMap, stats };
+        }
+
+        function openLeaveModal() {
+            if (autoHolidaysToggle) autoHolidaysToggle.checked = autoHolidaysEnabled;
+            renderLeaveModalRows(manualLeaveEntries);
+            leaveModal.classList.remove('hidden');
+        }
+
+        function renderLeaveModalRows(rows) {
+            if (!leaveModalBody) return;
+            leaveModalBody.innerHTML = '';
+            const list = rows.length > 0
+                ? rows.map(r => ({ ...r }))
+                : [{ dateKey: filterStartDateInput.value || minDateKey || '2026-12-23', code: 'S', note: 'Sakit', hours: 8 }];
+
+            list.forEach((entry, idx) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="border border-slate-300 px-2 py-1.5 text-center font-semibold">${idx + 1}</td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="date" class="lv-date w-full text-xs border border-slate-300 rounded px-1.5 py-1" value="${escapeHtml(entry.dateKey || '')}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <select class="lv-code w-full text-xs border border-slate-300 rounded px-1.5 py-1 bg-white font-semibold">
+                            <option value="H" ${entry.code === 'H' ? 'selected' : ''}>H - Holiday</option>
+                            <option value="S" ${entry.code === 'S' ? 'selected' : ''}>S - Sick Leave</option>
+                            <option value="AL" ${entry.code === 'AL' ? 'selected' : ''}>AL - Annual Leave</option>
+                            <option value="U" ${entry.code === 'U' ? 'selected' : ''}>U - Unpaid Leave</option>
+                            <option value="C" ${entry.code === 'C' ? 'selected' : ''}>C - Comp. Off</option>
+                        </select>
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="text" class="lv-note w-full text-xs border border-slate-300 rounded px-1.5 py-1" placeholder="Contoh: Sakit / Cuti Bersama" value="${escapeHtml(entry.note || '')}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="number" step="1" min="1" max="8" class="lv-hours w-full text-xs border border-slate-300 rounded px-1.5 py-1 text-center" value="${escapeHtml(entry.hours ?? 8)}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1 text-center">
+                        <button type="button" class="lv-remove text-rose-600 hover:bg-rose-50 px-1.5 py-0.5 rounded font-bold cursor-pointer">×</button>
+                    </td>
+                `;
+                tr.querySelector('.lv-remove').addEventListener('click', () => {
+                    tr.remove();
+                    updateLeaveModalSummary();
+                });
+                tr.querySelectorAll('input, select').forEach(el => el.addEventListener('change', updateLeaveModalSummary));
+                leaveModalBody.appendChild(tr);
+            });
+            updateLeaveModalSummary();
+        }
+
+        function updateLeaveModalSummary() {
+            if (!leaveSummaryText || !leaveModalBody) return;
+            let hCnt = 0;
+            let sCnt = 0;
+            leaveModalBody.querySelectorAll('tr').forEach(tr => {
+                const code = tr.querySelector('.lv-code').value;
+                if (code === 'H') hCnt++;
+                if (code === 'S') sCnt++;
+            });
+            leaveSummaryText.textContent = `Manual H: ${hCnt} hari • Manual S: ${sCnt} hari (Auto H aktif: ${autoHolidaysToggle && autoHolidaysToggle.checked ? 'Ya' : 'Tidak'})`;
+        }
+
+        if (openLeaveModalBtn) openLeaveModalBtn.addEventListener('click', openLeaveModal);
+        if (closeLeaveModalBtn) closeLeaveModalBtn.addEventListener('click', () => leaveModal.classList.add('hidden'));
+        if (autoHolidaysToggle) autoHolidaysToggle.addEventListener('change', updateLeaveModalSummary);
+        if (addLeaveRowBtn) {
+            addLeaveRowBtn.addEventListener('click', () => {
+                const current = Array.from(leaveModalBody.querySelectorAll('tr')).map(tr => ({
+                    dateKey: tr.querySelector('.lv-date').value,
+                    code: tr.querySelector('.lv-code').value,
+                    note: tr.querySelector('.lv-note').value,
+                    hours: tr.querySelector('.lv-hours').value
+                }));
+                current.push({ dateKey: filterStartDateInput.value || minDateKey || '2026-12-23', code: 'S', note: 'Sakit', hours: 8 });
+                renderLeaveModalRows(current);
+            });
+        }
+        if (clearManualLeaveBtn) {
+            clearManualLeaveBtn.addEventListener('click', () => {
+                manualLeaveEntries = [];
+                renderLeaveModalRows([]);
+            });
+        }
+
+        // Handler tambah / edit / hapus Task Jira
+        function openManualTaskModal(editRef = null) {
+            if (!manualTaskModal) return;
+            editingTaskRef = editRef;
+
+            if (editRef) {
+                const grp = allGroupedData.find(g => normalizeDateKey(g.dateKey) === normalizeDateKey(editRef.dateKey));
+                const item = grp && grp.items ? grp.items[editRef.itemIndex] : null;
+                if (!grp || !item) return;
+
+                if (manualTaskModalTitle) manualTaskModalTitle.textContent = 'Edit Task Jira';
+                if (saveManualTaskBtn) saveManualTaskBtn.textContent = 'Simpan Perubahan';
+                if (deleteManualTaskBtn) deleteManualTaskBtn.classList.remove('hidden');
+                if (manualTaskOtWrapper) manualTaskOtWrapper.classList.add('hidden');
+
+                if (manualTaskDate) manualTaskDate.value = normalizeDateKey(grp.dateKey);
+                if (manualTaskKey) manualTaskKey.value = item.issueKey || '';
+                if (manualTaskSummary) manualTaskSummary.value = item.summary === '-' ? '' : (item.summary || '');
+                if (manualTaskStatus) manualTaskStatus.value = item.status || 'DONE';
+                if (manualTaskRef) manualTaskRef.value = item.ref || '';
+                if (manualTaskIsOvertime) manualTaskIsOvertime.checked = false;
+
+                manualTaskModal.classList.remove('hidden');
+                if (manualTaskSummary) manualTaskSummary.focus();
+                return;
+            }
+
+            if (manualTaskModalTitle) manualTaskModalTitle.textContent = 'Tambah Task Jira Manual';
+            if (saveManualTaskBtn) saveManualTaskBtn.textContent = 'Tambahkan Task';
+            if (deleteManualTaskBtn) deleteManualTaskBtn.classList.add('hidden');
+            if (manualTaskOtWrapper) manualTaskOtWrapper.classList.remove('hidden');
+
+            const defaultDate = filterEndDateInput.value || maxDateKey || filterStartDateInput.value || '2026-12-23';
+            if (manualTaskDate) manualTaskDate.value = defaultDate;
+            if (manualTaskKey) manualTaskKey.value = '';
+            if (manualTaskSummary) manualTaskSummary.value = '';
+            if (manualTaskStatus) manualTaskStatus.value = 'DONE';
+            if (manualTaskRef) manualTaskRef.value = '';
+
+            const dObj = parseDateKey(defaultDate);
+            const isWk = dObj && (dObj.getUTCDay() === 0 || dObj.getUTCDay() === 6);
+            const lvMap = getLeaveMapByDate();
+            const lvInfo = lvMap.get(normalizeDateKey(defaultDate));
+            if (manualTaskIsOvertime) {
+                manualTaskIsOvertime.checked = Boolean(isWk || (lvInfo && lvInfo.code === 'H'));
+            }
+            manualTaskModal.classList.remove('hidden');
+            if (manualTaskKey) manualTaskKey.focus();
+        }
+
+        function deleteTaskByRef(editRef) {
+            if (!editRef) return;
+            const targetKey = normalizeDateKey(editRef.dateKey);
+            const grpIdx = allGroupedData.findIndex(g => normalizeDateKey(g.dateKey) === targetKey);
+            if (grpIdx === -1) return;
+
+            const grp = allGroupedData[grpIdx];
+            if (!Array.isArray(grp.items) || !grp.items[editRef.itemIndex]) return;
+
+            grp.items.splice(editRef.itemIndex, 1);
+            if (grp.items.length === 0) {
+                allGroupedData.splice(grpIdx, 1);
+            }
+
+            closeManualTaskModal();
+            applyDateFilter();
+            showToast('Task Jira berhasil dihapus.');
+        }
+
+        function closeManualTaskModal() {
+            editingTaskRef = null;
+            if (manualTaskModal) manualTaskModal.classList.add('hidden');
+        }
+        if (openManualTaskModalBtn) openManualTaskModalBtn.addEventListener('click', () => openManualTaskModal(null));
+        if (closeManualTaskModalBtn) closeManualTaskModalBtn.addEventListener('click', closeManualTaskModal);
+        if (cancelManualTaskBtn) cancelManualTaskBtn.addEventListener('click', closeManualTaskModal);
+        if (deleteManualTaskBtn) {
+            deleteManualTaskBtn.addEventListener('click', () => {
+                if (!editingTaskRef) return;
+                deleteTaskByRef(editingTaskRef);
+            });
+        }
+        if (manualTaskDate) {
+            manualTaskDate.addEventListener('change', () => {
+                if (editingTaskRef) return;
+                const key = normalizeDateKey(manualTaskDate.value);
+                const dObj = parseDateKey(key);
+                const isWk = dObj && (dObj.getUTCDay() === 0 || dObj.getUTCDay() === 6);
+                const lvInfo = getLeaveMapByDate().get(key);
+                if (manualTaskIsOvertime) {
+                    manualTaskIsOvertime.checked = Boolean(isWk || (lvInfo && lvInfo.code === 'H'));
+                }
+            });
+        }
+        if (saveManualTaskBtn) {
+            saveManualTaskBtn.addEventListener('click', () => {
+                const rawDate = manualTaskDate ? manualTaskDate.value : '';
+                const dateKey = normalizeDateKey(rawDate);
+                const issueKey = manualTaskKey ? manualTaskKey.value.trim() : '';
+                const summary = manualTaskSummary ? manualTaskSummary.value.trim() : '';
+                const status = (manualTaskStatus && manualTaskStatus.value.trim()) ? manualTaskStatus.value.trim() : 'DONE';
+                const ref = manualTaskRef ? manualTaskRef.value.trim() : '';
+
+                if (!dateKey) {
+                    showToast('Pilih tanggal task Jira terlebih dahulu.', 'error');
+                    return;
+                }
+                if (!issueKey && !summary) {
+                    showToast('Isi Issue Key atau Summary task Jira.', 'error');
+                    return;
+                }
+
+                const dateObj = parseDateKey(dateKey);
+
+                if (editingTaskRef) {
+                    const oldKey = normalizeDateKey(editingTaskRef.dateKey);
+                    const oldGrpIdx = allGroupedData.findIndex(g => normalizeDateKey(g.dateKey) === oldKey);
+                    if (oldGrpIdx === -1 || !allGroupedData[oldGrpIdx].items[editingTaskRef.itemIndex]) {
+                        showToast('Task yang diedit tidak ditemukan.', 'error');
+                        return;
+                    }
+                    const oldItem = allGroupedData[oldGrpIdx].items[editingTaskRef.itemIndex];
+                    const updatedItem = {
+                        ...oldItem,
+                        issueKey,
+                        summary: summary || '-',
+                        status,
+                        ref
+                    };
+
+                    if (oldKey === dateKey) {
+                        allGroupedData[oldGrpIdx].items[editingTaskRef.itemIndex] = updatedItem;
+                    } else {
+                        allGroupedData[oldGrpIdx].items.splice(editingTaskRef.itemIndex, 1);
+                        if (allGroupedData[oldGrpIdx].items.length === 0) {
+                            allGroupedData.splice(oldGrpIdx, 1);
+                        }
+                        let targetGrp = allGroupedData.find(g => normalizeDateKey(g.dateKey) === dateKey);
+                        if (targetGrp) {
+                            targetGrp.items.push(updatedItem);
+                        } else {
+                            allGroupedData.push({
+                                dateKey,
+                                dateObj,
+                                displayDate: formatDateDisplay(dateObj, excelDateFormatSelect.value),
+                                items: [updatedItem]
+                            });
+                            allGroupedData.sort((a, b) => a.dateObj - b.dateObj);
+                        }
+                    }
+
+                    closeManualTaskModal();
+                    applyDateFilter();
+                    showToast(`Task Jira ${issueKey || summary} berhasil diperbarui.`);
+                    return;
+                }
+
+                const isWeekend = dateObj && (dateObj.getUTCDay() === 0 || dateObj.getUTCDay() === 6);
+                const lvInfo = getLeaveMapByDate().get(dateKey);
+                const isHoliday = Boolean(lvInfo && lvInfo.code === 'H');
+                const forceOvertime = Boolean((manualTaskIsOvertime && manualTaskIsOvertime.checked) || isWeekend || isHoliday);
+
+                if (forceOvertime) {
+                    const existingOt = overtimeEntries.find(e => normalizeDateKey(e.dateKey) === dateKey);
+                    if (existingOt) {
+                        if (summary && !existingOt.description.includes(summary)) {
+                            existingOt.description = existingOt.description ? `${existingOt.description}; ${summary}` : summary;
+                        }
+                        if (issueKey && !existingOt.jira.includes(issueKey)) {
+                            existingOt.jira = existingOt.jira ? `${existingOt.jira}, ${issueKey}` : issueKey;
+                        }
+                        if (ref && !existingOt.ref) existingOt.ref = ref;
+                        if (!existingOt.hours || Number(existingOt.hours) <= 0) existingOt.hours = 8;
+                    } else {
+                        overtimeEntries.push({
+                            dateKey,
+                            description: summary || '-',
+                            hours: 8,
+                            jira: issueKey || '',
+                            ref,
+                            isWeekend: Boolean(isWeekend)
+                        });
+                    }
+                } else {
+                    const newItem = {
+                        summary: summary || '-',
+                        issueKey,
+                        status,
+                        ref,
+                        ts: Date.now()
+                    };
+
+                    let existingGroup = allGroupedData.find(g => normalizeDateKey(g.dateKey) === dateKey);
+                    if (existingGroup) {
+                        existingGroup.items.push(newItem);
+                    } else {
+                        allGroupedData.push({
+                            dateKey,
+                            dateObj,
+                            displayDate: formatDateDisplay(dateObj, excelDateFormatSelect.value),
+                            items: [newItem]
+                        });
+                        allGroupedData.sort((a, b) => a.dateObj - b.dateObj);
+                    }
+                }
+
+                if (filterStartDateInput.value && dateKey < filterStartDateInput.value) {
+                    filterStartDateInput.value = dateKey;
+                }
+                if (filterEndDateInput.value && dateKey > filterEndDateInput.value) {
+                    filterEndDateInput.value = dateKey;
+                }
+                if (!minDateKey || dateKey < minDateKey) minDateKey = dateKey;
+                if (!maxDateKey || dateKey > maxDateKey) maxDateKey = dateKey;
+                syncMonthLabelsFromRange();
+
+                if (manualTaskKey) manualTaskKey.value = '';
+                if (manualTaskSummary) manualTaskSummary.value = '';
+                if (manualTaskRef) manualTaskRef.value = '';
+                if (manualTaskIsOvertime) manualTaskIsOvertime.checked = false;
+                closeManualTaskModal();
+
+                previewSection.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                applyDateFilter();
+                showToast(
+                    forceOvertime
+                        ? `Task Jira ${issueKey || summary} digabung ke Overtime ${dateKey} (tetap 8 jam).`
+                        : `Task Jira ${issueKey || summary} ditambahkan pada ${dateKey}.`
+                );
+            });
+        }
+        if (saveLeaveBtn) {
+            saveLeaveBtn.addEventListener('click', () => {
+                autoHolidaysEnabled = autoHolidaysToggle ? autoHolidaysToggle.checked : true;
+                manualLeaveEntries = Array.from(leaveModalBody.querySelectorAll('tr'))
+                    .map(tr => ({
+                        dateKey: normalizeDateKey(tr.querySelector('.lv-date').value),
+                        code: tr.querySelector('.lv-code').value,
+                        note: tr.querySelector('.lv-note').value.trim(),
+                        hours: parseFloat(tr.querySelector('.lv-hours').value) || 8
+                    }))
+                    .filter(r => r.dateKey);
+
+                leaveModal.classList.add('hidden');
+                previewSection.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                applyDateFilter();
+                showToast('Data Cuti & Tanggal Merah (H/S) berhasil diperbarui.');
+            });
+        }
+        if (clearOvertimeBtn) {
+            clearOvertimeBtn.addEventListener('click', () => {
+                overtimeEntries = [];
+                overtimeModal.classList.add('hidden');
+                applyDateFilter();
+                showToast('Data overtime dikosongkan.');
+            });
+        }
+
+        function renderOvertimeModalRows(rows) {
+            if (!overtimeModalBody) return;
+            overtimeModalBody.innerHTML = '';
+            const list = Array.isArray(rows) && rows.length > 0
+                ? rows.map(r => ({ ...r }))
+                : [{
+                    dateKey: filterEndDateInput.value || maxDateKey || minDateKey || '2026-12-22',
+                    description: '',
+                    hours: 4,
+                    jira: '',
+                    ref: ''
+                }];
+
+            list.forEach((entry, idx) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="border border-slate-300 px-2 py-1.5 text-center font-semibold">${idx + 1}</td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="date" class="ot-date w-full text-xs border border-slate-300 rounded px-1.5 py-1" value="${escapeHtml(normalizeDateKey(entry.dateKey) || entry.dateKey || '')}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="text" class="ot-desc w-full text-xs border border-slate-300 rounded px-1.5 py-1" placeholder="Deskripsi pekerjaan lembur" value="${escapeHtml(entry.description || '')}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="number" step="0.5" min="0.5" max="24" class="ot-hours w-full text-xs border border-slate-300 rounded px-1.5 py-1 text-center" value="${escapeHtml(entry.hours ?? 4)}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="text" class="ot-jira w-full text-xs border border-slate-300 rounded px-1.5 py-1" placeholder="BATB-123" value="${escapeHtml(entry.jira || '')}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1">
+                        <input type="text" class="ot-ref w-full text-xs border border-slate-300 rounded px-1.5 py-1" placeholder="No. Surat" value="${escapeHtml(entry.ref || '')}">
+                    </td>
+                    <td class="border border-slate-300 px-1.5 py-1 text-center">
+                        <button type="button" class="ot-remove text-rose-600 hover:bg-rose-50 px-1.5 py-0.5 rounded font-bold cursor-pointer">×</button>
+                    </td>
+                `;
+                tr.querySelector('.ot-remove').addEventListener('click', () => {
+                    tr.remove();
+                    updateOvertimeModalSummary();
+                });
+                tr.querySelectorAll('input').forEach(el => {
+                    el.addEventListener('input', updateOvertimeModalSummary);
+                    el.addEventListener('change', updateOvertimeModalSummary);
+                });
+                overtimeModalBody.appendChild(tr);
+            });
+            updateOvertimeModalSummary();
+        }
+
+        function updateOvertimeModalSummary() {
+            if (!overtimeSummaryText || !overtimeModalBody) return;
+            let totalHrs = 0;
+            const dates = new Set();
+            overtimeModalBody.querySelectorAll('tr').forEach(tr => {
+                const dKey = normalizeDateKey(tr.querySelector('.ot-date')?.value || '');
+                const hrs = parseFloat(tr.querySelector('.ot-hours')?.value || '0');
+                if (!isNaN(hrs) && hrs > 0) {
+                    totalHrs += hrs;
+                    if (dKey) dates.add(dKey);
+                }
+            });
+            const days = Number((totalHrs / 8).toFixed(2));
+            overtimeSummaryText.textContent = `Total: ${totalHrs} Jam (${days} Hari • ${dates.size} Tanggal)`;
+        }
+
+        function openOvertimeModal() {
+            if (!overtimeModal) return;
+            renderOvertimeModalRows(overtimeEntries);
+            overtimeModal.classList.remove('hidden');
+        }
+
+        if (openOvertimeModalBtn) openOvertimeModalBtn.addEventListener('click', openOvertimeModal);
+        if (editOvertimeInlineBtn) editOvertimeInlineBtn.addEventListener('click', openOvertimeModal);
+        if (closeOvertimeModalBtn) {
+            closeOvertimeModalBtn.addEventListener('click', () => overtimeModal.classList.add('hidden'));
+        }
+        if (addOvertimeRowBtn) {
+            addOvertimeRowBtn.addEventListener('click', () => {
+                const current = Array.from(overtimeModalBody.querySelectorAll('tr')).map(tr => ({
+                    dateKey: tr.querySelector('.ot-date').value,
+                    description: tr.querySelector('.ot-desc').value,
+                    hours: tr.querySelector('.ot-hours').value,
+                    jira: tr.querySelector('.ot-jira').value,
+                    ref: tr.querySelector('.ot-ref').value
+                }));
+                current.push({
+                    dateKey: filterEndDateInput.value || maxDateKey || minDateKey || '2026-12-22',
+                    description: '',
+                    hours: 4,
+                    jira: '',
+                    ref: ''
+                });
+                renderOvertimeModalRows(current);
+            });
+        }
+        if (saveOvertimeBtn) {
+            saveOvertimeBtn.addEventListener('click', () => {
+                const parsed = Array.from(overtimeModalBody.querySelectorAll('tr')).map(tr => ({
+                    dateKey: normalizeDateKey(tr.querySelector('.ot-date').value),
+                    description: tr.querySelector('.ot-desc').value.trim(),
+                    hours: parseFloat(tr.querySelector('.ot-hours').value) || 0,
+                    jira: tr.querySelector('.ot-jira').value.trim(),
+                    ref: tr.querySelector('.ot-ref').value.trim()
+                })).filter(r => r.dateKey && r.hours > 0);
+                overtimeEntries = parsed;
+
+                if (overtimeEntries.length > 0) {
+                    const otDates = overtimeEntries.map(e => e.dateKey).sort();
+                    const earliestOt = otDates[0];
+                    const latestOt = otDates[otDates.length - 1];
+                    if (!filterStartDateInput.value || earliestOt < filterStartDateInput.value) {
+                        filterStartDateInput.value = earliestOt;
+                    }
+                    if (!filterEndDateInput.value || latestOt > filterEndDateInput.value) {
+                        filterEndDateInput.value = latestOt;
+                    }
+                    syncMonthLabelsFromRange();
+                }
+
+                overtimeModal.classList.add('hidden');
+                previewSection.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                applyDateFilter();
+                const ot = getOvertimeTotals();
+                showToast(`Overtime tersimpan: ${ot.totalHours} Jam (${ot.totalDays} Hari).`);
+            });
+        }
+
         function handleLogoUpload(inputEl, side) {
             const file = inputEl.files && inputEl.files[0];
             if (!file) return;
@@ -831,7 +1654,6 @@
                 .replace(/'/g, '&#39;');
         }
 
-        // Tabs switching
         tabUpload.addEventListener('click', () => {
             tabUpload.className = 'px-2.5 py-1 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer';
             tabPaste.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer';
@@ -845,7 +1667,6 @@
             panelUpload.classList.add('hidden');
         });
 
-        // Preview Tabs switching (Timesheet <-> Mandays)
         previewTabTimesheet.addEventListener('click', () => {
             previewTabTimesheet.className = 'px-3 py-1.5 rounded-md bg-white text-blue-700 shadow-sm transition cursor-pointer whitespace-nowrap';
             previewTabMandays.className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap';
@@ -859,7 +1680,6 @@
             previewPanelTimesheet.classList.add('hidden');
         });
 
-        // Native CSV parser fallback (used if PapaParse CDN is blocked or returns empty)
         function parseCsvNative(text) {
             const rows = [];
             let row = [];
@@ -934,7 +1754,6 @@
                     complete: (results) => {
                         const rows = (results && results.data) ? results.data : [];
                         if (rows.length === 0) {
-                            // Fallback to native parser if PapaParse returned empty
                             processParsedRows(parseCsvNative(csvText), sourceName);
                         } else {
                             processParsedRows(rows, sourceName);
@@ -949,7 +1768,6 @@
             }
         }
 
-        // File input handlers
         csvFileInput.addEventListener('change', (e) => {
             const file = e.target.files && e.target.files[0];
             if (file) readFile(file);
@@ -986,18 +1804,17 @@
             reader.readAsText(file, 'UTF-8');
         }
 
-        // Paste CSV button handler
         processPasteBtn.addEventListener('click', () => {
             const text = csvPasteArea.value;
             parseCsvText(text, 'Teks CSV (Paste)');
         });
 
-        // Clear button
         clearFileBtn.addEventListener('click', () => {
             csvFileInput.value = '';
             csvPasteArea.value = '';
             allGroupedData = [];
             groupedData = [];
+            overtimeEntries = [];
             totalTicketsCount = 0;
             minDateKey = '';
             maxDateKey = '';
@@ -1009,7 +1826,6 @@
             emptyState.classList.remove('hidden');
         });
 
-        // Date range helper: calculate 26th-25th cutoff strictly from ACTUAL Jira dates
         function getCutoffRangeFromJiraDate(dateKey) {
             if (!dateKey) return { start: '', end: '' };
             const d = parseDateKey(dateKey);
@@ -1040,7 +1856,6 @@
             }
         }
 
-        // Date range filter & presets
         filterStartDateInput.addEventListener('change', () => {
             syncMonthLabelsFromRange();
             applyDateFilter();
@@ -1050,12 +1865,8 @@
             applyDateFilter();
         });
         includeWeekdaysToggle.addEventListener('change', () => applyDateFilter());
-        resetFilterBtn.addEventListener('click', () => {
-            applyJiraCutoffPreset(true);
-        });
-        presetCutoffBtn.addEventListener('click', () => {
-            applyJiraCutoffPreset(true);
-        });
+        resetFilterBtn.addEventListener('click', () => applyJiraCutoffPreset(true));
+        presetCutoffBtn.addEventListener('click', () => applyJiraCutoffPreset(true));
         presetAllCsvBtn.addEventListener('click', () => {
             filterStartDateInput.value = minDateKey;
             filterEndDateInput.value = maxDateKey;
@@ -1065,8 +1876,14 @@
         });
 
         function parseDateKey(key) {
-            const [y, m, d] = key.split('-').map(Number);
-            return new Date(Date.UTC(y, m - 1, d));
+            if (!key) return new Date(NaN);
+            const s = String(key).trim();
+            const isoMatch = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+            if (isoMatch) {
+                return new Date(Date.UTC(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])));
+            }
+            const parsed = parseJiraDateTime(s);
+            return parsed ? parsed.dateObj : new Date(NaN);
         }
 
         function toDateKey(dateObj) {
@@ -1116,7 +1933,6 @@
                 }
             }
 
-            // Format: dd/MMM/yy or dd MMM yyyy
             let m = s.match(/^(\d{1,2})[\/\-\s]+([A-Za-z]{3,})[\/\-\s]+(\d{2,4})/);
             if (m) {
                 const d = parseInt(m[1], 10);
@@ -1132,7 +1948,6 @@
                 }
             }
 
-            // Format: yyyy-mm-dd
             m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
             if (m) {
                 const y = parseInt(m[1], 10);
@@ -1144,7 +1959,6 @@
                 };
             }
 
-            // Format: dd/mm/yyyy or mm/dd/yyyy (Jira CSV often exports MM/DD/YYYY like 11/26/2026 15:43)
             m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
             if (m) {
                 const p1 = parseInt(m[1], 10);
@@ -1154,15 +1968,12 @@
 
                 let mo, d;
                 if (p2 > 12) {
-                    // Format MM/DD/YYYY (e.g., 11/26/2026)
                     mo = p1 - 1;
                     d = p2;
                 } else if (p1 > 12) {
-                    // Format DD/MM/YYYY (e.g., 26/11/2026)
                     d = p1;
                     mo = p2 - 1;
                 } else {
-                    // Both <= 12: default to MM/DD/YYYY for Jira US exports (e.g., 12/1/2026 = Dec 1)
                     mo = p1 - 1;
                     d = p2;
                 }
@@ -1195,11 +2006,59 @@
         }
 
         function buildJiraUrl(issueKey) {
-            const prefix = jiraUrlPrefixInput.value.trim();
-            if (prefix && issueKey) {
-                return prefix.endsWith('/') ? prefix + issueKey : prefix + '/' + issueKey;
+            if (!issueKey) return '';
+            const key = String(issueKey).trim();
+            if (/^https?:\/\//i.test(key)) return key;
+            const prefix = (jiraUrlPrefixInput && jiraUrlPrefixInput.value) ? jiraUrlPrefixInput.value.trim() : '';
+            if (!prefix) return key;
+            return prefix.endsWith('/') ? `${prefix}${encodeURIComponent(key)}` : `${prefix}/${encodeURIComponent(key)}`;
+        }
+
+        function parseOvertimeFromRow(row, summary, issueKey, status, dateKey, dateObj) {
+            const rawOt = getCol(row, ['Overtime', 'OT', 'Lembur', 'Overtime Hours', 'OT Hours', 'Jam Lembur', 'Overtime (Hours)', 'OT (Hours)']);
+            let hours = 0;
+
+            if (rawOt) {
+                const cleaned = String(rawOt).replace(',', '.').match(/[\d.]+/);
+                if (cleaned) hours = parseFloat(cleaned[0]) || 0;
             }
-            return '';
+
+            if (hours <= 0) {
+                const labels = getCol(row, ['Labels', 'Label', 'Issue Type', 'Type', 'Component/s', 'Components', 'Custom field (Overtime)', 'Flagged']).toLowerCase();
+                const textCheck = `${summary} ${status} ${labels}`.toLowerCase();
+                const isOvertimeTagged =
+                    /\b(overtime|lembur|\bot\b)\b/.test(textCheck) ||
+                    labels.includes('overtime') ||
+                    labels.includes('lembur');
+
+                if (isOvertimeTagged) {
+                    const spentRaw = getCol(row, ['Time Spent', 'Σ Time Spent', 'Log Work', 'Hours', 'Duration', 'Worklog']);
+                    if (spentRaw) {
+                        const num = parseFloat(String(spentRaw).replace(',', '.'));
+                        if (!isNaN(num) && num > 0) {
+                            hours = num >= 3600 ? Number((num / 3600).toFixed(2)) : num;
+                        }
+                    }
+                    if (hours <= 0) hours = 8;
+                }
+            }
+
+            const isWeekend = dateObj && (dateObj.getUTCDay() === 0 || dateObj.getUTCDay() === 6);
+            if (hours <= 0 && isWeekend && rawOt && String(rawOt).trim().toLowerCase() !== '0') {
+                hours = 8;
+            }
+
+            if (!dateKey || hours <= 0) return null;
+
+            const ref = getCol(row, ['CRF', 'G-Canvas', 'Surat Tugas', 'Ket.', 'Ket', 'Nomor Surat']);
+            return {
+                dateKey,
+                description: summary || '-',
+                hours,
+                jira: issueKey || '',
+                ref,
+                isWeekend: Boolean(isWeekend)
+            };
         }
 
         function processParsedRows(rows, sourceName) {
@@ -1210,38 +2069,78 @@
             }
 
             const groupMap = new Map();
+            const detectedOvertime = [];
+            const weekendAutoOtByDate = new Map();
             let validCount = 0;
 
-            rows.forEach(row => {
-                const summary = getCol(row, ['Summary', 'Deskripsi', 'Description']);
-                const issueKey = getCol(row, ['Issue key', 'Issue Key', 'Key', 'JIRA']);
-                const status = getCol(row, ['Status', 'KET', 'State']);
-                const createdRaw = getCol(row, ['Created', 'Date', 'Tanggal']);
+            rows.forEach((row) => {
+                if (!row || typeof row !== 'object') return;
+                const issueKey = getCol(row, ['Issue key', 'Key', 'Issue Key']);
+                const summary = getCol(row, ['Summary', 'Title', 'Description']);
+                const status = getCol(row, ['Status']);
+                const createdRaw = getCol(row, ['Created', 'Created Date', 'Date', 'Start Date']);
 
-                if (!summary && !issueKey) return;
+                if (!issueKey && !summary && !createdRaw) return;
 
-                const parsed = parseJiraDateTime(createdRaw) || { dateObj: new Date(Date.UTC(2026, 0, 1)), ts: 0 };
-                const d = parsed.dateObj;
+                const parsed = parseJiraDateTime(createdRaw);
+                const d = parsed ? parsed.dateObj : new Date(Date.UTC(2026, 10, 26));
                 const dateKey = toDateKey(d);
+                const isWeekend = d && (d.getUTCDay() === 0 || d.getUTCDay() === 6);
 
-                if (!groupMap.has(dateKey)) {
-                    groupMap.set(dateKey, {
-                        dateKey,
-                        dateObj: d,
-                        displayDate: formatDateDisplay(d, excelDateFormatSelect.value),
-                        items: []
+                const otEntry = parseOvertimeFromRow(row, summary, issueKey, status, dateKey, d);
+                if (otEntry) {
+                    detectedOvertime.push(otEntry);
+                } else if (isWeekend && (issueKey || summary)) {
+                    const ref = getCol(row, ['CRF', 'G-Canvas', 'Surat Tugas', 'Ket.', 'Ket', 'Nomor Surat']);
+                    if (!weekendAutoOtByDate.has(dateKey)) {
+                        const entry = {
+                            dateKey,
+                            description: summary || '-',
+                            hours: 8,
+                            jira: issueKey || '',
+                            ref,
+                            isWeekend: true
+                        };
+                        weekendAutoOtByDate.set(dateKey, entry);
+                        detectedOvertime.push(entry);
+                    } else {
+                        const existing = weekendAutoOtByDate.get(dateKey);
+                        if (summary && !existing.description.includes(summary)) {
+                            existing.description = `${existing.description}; ${summary}`;
+                        }
+                        if (issueKey && !existing.jira.includes(issueKey)) {
+                            existing.jira = existing.jira ? `${existing.jira}, ${issueKey}` : issueKey;
+                        }
+                    }
+                }
+
+                const rawOtCol = getCol(row, ['Overtime', 'OT', 'Lembur', 'Overtime Hours', 'OT Hours', 'Jam Lembur']);
+                const issueTypeLower = getCol(row, ['Issue Type', 'Type', 'Labels', 'Label']).toLowerCase();
+                const isPureOvertimeRow = isWeekend || (!rawOtCol && (
+                    /\b(overtime|lembur)\b/.test(issueTypeLower) ||
+                    /^(overtime|lembur|ot)\b/i.test(summary.trim())
+                ));
+
+                if (!isPureOvertimeRow) {
+                    if (!groupMap.has(dateKey)) {
+                        groupMap.set(dateKey, {
+                            dateKey,
+                            dateObj: d,
+                            displayDate: formatDateDisplay(d, excelDateFormatSelect.value),
+                            items: []
+                        });
+                    }
+                    groupMap.get(dateKey).items.push({
+                        summary: summary || '-',
+                        issueKey: issueKey || '',
+                        status: status || 'DONE',
+                        ts: parsed ? parsed.ts : 0
                     });
                 }
-                groupMap.get(dateKey).items.push({
-                    summary: summary || '-',
-                    issueKey: issueKey || '',
-                    status: status || 'DONE',
-                    ts: parsed.ts
-                });
                 validCount++;
             });
 
-            if (validCount === 0) {
+            if (validCount === 0 && detectedOvertime.length === 0) {
                 const foundCols = Object.keys(rows[0] || {}).slice(0, 6).join(', ');
                 setUploadStatus(
                     `Kolom Jira tidak ditemukan di "${sourceName}"`,
@@ -1259,22 +2158,31 @@
                     return g;
                 });
 
-            minDateKey = allGroupedData[0].dateKey;
-            maxDateKey = allGroupedData[allGroupedData.length - 1].dateKey;
+            const allDates = [
+                ...allGroupedData.map(g => g.dateKey),
+                ...detectedOvertime.map(e => e.dateKey)
+            ].filter(Boolean).sort();
 
-            // Automatically detect 26th-25th cutoff range from actual Jira dates
+            minDateKey = allDates[0] || '';
+            maxDateKey = allDates[allDates.length - 1] || '';
+
+            overtimeEntries = detectedOvertime;
+
             const cutoff = getCutoffRangeFromJiraDate(minDateKey);
             filterStartDateInput.value = cutoff.start;
             filterEndDateInput.value = cutoff.end;
             syncMonthLabelsFromRange();
 
+            const otTotalHrs = overtimeEntries.reduce((s, e) => s + Number(e.hours || 0), 0);
+            const otInfo = overtimeEntries.length > 0 ? ` • Auto Overtime: ${otTotalHrs} Jam (${overtimeEntries.length} baris)` : '';
+
             setUploadStatus(
                 `Berhasil membaca ${validCount} baris dari ${sourceName}`,
-                `Data Jira: ${minDateKey} s/d ${maxDateKey} • Cutoff otomatis: ${cutoff.start} s/d ${cutoff.end}`,
+                `Data Jira: ${minDateKey} s/d ${maxDateKey} • Cutoff otomatis: ${cutoff.start} s/d ${cutoff.end}${otInfo}`,
                 'success'
             );
             applyDateFilter();
-            showToast(`Berhasil membaca ${validCount} baris (Cutoff: ${cutoff.start} s/d ${cutoff.end})`);
+            showToast(`Berhasil membaca ${validCount} baris${otInfo}`);
         }
 
         function applyDateFilter() {
@@ -1320,8 +2228,10 @@
                 statTickets.textContent = '0';
                 statMandays.textContent = '0';
                 statHours.textContent = '0';
+                statOvertime.textContent = `${getOvertimeTotals().totalHours} Jam`;
                 footTotalMandays.textContent = '0';
-                previewTableBody.innerHTML = `<tr><td colspan="7" class="border border-slate-900 px-3 py-6 text-center text-slate-500">Tidak ada data pada rentang tanggal ini.</td></tr>`;
+                previewTableBody.innerHTML = `<tr><td colspan="8" class="border border-slate-900 px-3 py-6 text-center text-slate-500">Tidak ada data pada rentang tanggal ini.</td></tr>`;
+                renderOvertimePreviewTable();
                 renderMandaysMetaAndRecap();
                 renderTimesheetPreview();
                 return;
@@ -1332,12 +2242,81 @@
             renderPreview();
         }
 
+        function renderOvertimePreviewTable() {
+            if (!overtimeTableBody) return;
+            const ot = getOvertimeTotals();
+            const dateFmt = excelDateFormatSelect.value;
+
+            const groupedOt = [];
+            const groupMap = new Map();
+            ot.valid.forEach(entry => {
+                const key = entry.dateKey;
+                if (!groupMap.has(key)) {
+                    const grp = {
+                        dateKey: key,
+                        hours: ot.byDateHours.get(key) ?? entry.hours,
+                        items: []
+                    };
+                    groupMap.set(key, grp);
+                    groupedOt.push(grp);
+                }
+                groupMap.get(key).items.push(entry);
+            });
+
+            const rowsToRender = groupedOt.length > 0
+                ? groupedOt
+                : [
+                    { dateKey: '', hours: '', items: [{ description: '', jira: '', ref: '' }] },
+                    { dateKey: '', hours: '', items: [{ description: '', jira: '', ref: '' }] },
+                    { dateKey: '', hours: '', items: [{ description: '', jira: '', ref: '' }] }
+                ];
+
+            let html = '';
+            rowsToRender.forEach((grp, gIdx) => {
+                const dateDisp = grp.dateKey ? formatDateDisplay(parseDateKey(grp.dateKey), dateFmt) : '';
+                const span = grp.items.length;
+                grp.items.forEach((entry, iIdx) => {
+                    const jiraText = entry.jira ? (buildJiraUrl(entry.jira) || entry.jira) : '';
+                    html += `<tr>`;
+                    if (iIdx === 0) {
+                        html += `<td rowspan="${span}" class="border border-slate-900 px-2 py-2 text-center align-middle font-semibold">${gIdx + 1}</td>`;
+                        html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-2 text-center align-middle">${escapeHtml(dateDisp)}</td>`;
+                    }
+                    html += `<td class="border border-slate-900 px-2 py-2 text-left break-words align-middle">${escapeHtml(entry.description || '')}</td>`;
+                    if (iIdx === 0) {
+                        html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-2 text-center align-middle font-bold">${grp.hours !== '' ? escapeHtml(grp.hours) : ''}</td>`;
+                    }
+                    html += `<td class="border border-slate-900 px-1.5 py-2 text-center break-all align-middle">${escapeHtml(jiraText)}</td>`;
+                    html += `<td class="border border-slate-900 px-1.5 py-2 text-center align-middle"></td>`;
+                    html += `<td class="border border-slate-900 px-1.5 py-2 text-center break-words align-middle">${escapeHtml(entry.ref || '')}</td>`;
+                    html += `</tr>`;
+                });
+            });
+
+            html += `
+                <tr class="bg-[#D9E1F2] font-bold">
+                    <td colspan="3" class="border border-slate-900 px-3 py-1 text-right">Total Hours Overtime</td>
+                    <td class="border border-slate-900 px-2 py-1 text-center">${ot.totalHours}</td>
+                    <td colspan="3" class="border border-slate-900"></td>
+                </tr>
+                <tr class="bg-[#D9E1F2] font-bold">
+                    <td colspan="3" class="border border-slate-900 px-3 py-1 text-right">Total Days Overtime</td>
+                    <td class="border border-slate-900 px-2 py-1 text-center">${ot.totalDays}</td>
+                    <td colspan="3" class="border border-slate-900"></td>
+                </tr>
+            `;
+            overtimeTableBody.innerHTML = html;
+        }
+
         function renderPreview() {
             const totalMd = groupedData.length;
             const totalHr = totalMd * 8;
+            const ot = getOvertimeTotals();
+
             statTickets.textContent = String(totalTicketsCount);
             statMandays.textContent = String(totalMd);
             statHours.textContent = String(totalHr);
+            statOvertime.textContent = `${ot.totalHours} Jam`;
             footTotalMandays.textContent = String(totalMd);
 
             const dateFmt = excelDateFormatSelect.value;
@@ -1350,6 +2329,13 @@
                     const linkHtml = url
                         ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="text-blue-700 underline break-all">${escapeHtml(url)}</a>`
                         : `<span class="break-all">${escapeHtml(item.issueKey || '')}</span>`;
+                    const hasTask = Boolean(item.issueKey || (item.summary && item.summary !== '-'));
+                    const actionHtml = hasTask
+                        ? `<div class="inline-flex items-center gap-1">
+                            <button type="button" data-task-date="${escapeHtml(group.dateKey)}" data-task-idx="${iIdx}" class="task-edit-btn px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer">Edit</button>
+                            <button type="button" data-task-date="${escapeHtml(group.dateKey)}" data-task-idx="${iIdx}" class="task-del-btn px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded hover:bg-rose-100 cursor-pointer">Hapus</button>
+                           </div>`
+                        : '';
                     html += `<tr>`;
                     if (iIdx === 0) {
                         html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-1.5 text-center font-bold align-middle">${gIdx + 1}</td>`;
@@ -1363,8 +2349,9 @@
                         html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-1.5 text-center font-bold align-middle">1</td>`;
                     }
                     html += `<td class="border border-slate-900 px-1.5 py-1.5 text-center align-middle">${linkHtml}</td>`;
+                    html += `<td class="border border-slate-900 px-1.5 py-1.5 text-center align-middle">${escapeHtml(item.ref || '')}</td>`;
                     html += `<td class="border border-slate-900 px-1.5 py-1.5 text-center align-middle"></td>`;
-                    html += `<td class="border border-slate-900 px-1.5 py-1.5 text-center align-middle"></td>`;
+                    html += `<td class="border border-slate-900 px-1 py-1.5 text-center align-middle print-hidden">${actionHtml}</td>`;
                     html += `</tr>`;
                 });
             });
@@ -1384,6 +2371,27 @@
                 });
             });
 
+            previewTableBody.querySelectorAll('.task-edit-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const dateKey = btn.getAttribute('data-task-date');
+                    const itemIndex = parseInt(btn.getAttribute('data-task-idx'), 10);
+                    if (dateKey && !isNaN(itemIndex)) {
+                        openManualTaskModal({ dateKey, itemIndex });
+                    }
+                });
+            });
+
+            previewTableBody.querySelectorAll('.task-del-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const dateKey = btn.getAttribute('data-task-date');
+                    const itemIndex = parseInt(btn.getAttribute('data-task-idx'), 10);
+                    if (dateKey && !isNaN(itemIndex)) {
+                        deleteTaskByRef({ dateKey, itemIndex });
+                    }
+                });
+            });
+
+            renderOvertimePreviewTable();
             renderMandaysMetaAndRecap();
             renderTimesheetPreview();
         }
@@ -1426,6 +2434,10 @@
 
             const totalMd = groupedData.length;
             const totalHr = totalMd * 8;
+            const ot = getOvertimeTotals();
+            const grandHr = totalHr + ot.totalHours;
+            const grandMd = Number((totalMd + ot.totalDays).toFixed(2));
+
             const mdRecapBody = document.getElementById('mdRecapBody');
             if (mdRecapBody) {
                 mdRecapBody.innerHTML = `
@@ -1436,13 +2448,13 @@
                     </tr>
                     <tr>
                         <td class="border border-slate-900 px-2 py-1">OT - Over Time</td>
-                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
-                        <td class="border border-slate-900 px-2 py-1 text-center">0</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${ot.totalHours}</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${ot.totalDays}</td>
                     </tr>
                     <tr class="bg-[#D9E1F2] font-bold">
                         <td class="border border-slate-900 px-2 py-1">TOTAL</td>
-                        <td class="border border-slate-900 px-2 py-1 text-center">${totalHr}</td>
-                        <td class="border border-slate-900 px-2 py-1 text-center">${totalMd}</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${grandHr}</td>
+                        <td class="border border-slate-900 px-2 py-1 text-center">${grandMd}</td>
                     </tr>
                 `;
             }
@@ -1487,16 +2499,29 @@
             const startStr = filterStartDateInput.value || minDateKey;
             const endStr = filterEndDateInput.value || maxDateKey;
             const tsDates = [];
-            if (startStr && endStr) {
-                const cur = parseDateKey(startStr);
-                const endD = parseDateKey(endStr);
-                while (cur <= endD && tsDates.length < 31) {
+            const ot = getOvertimeTotals();
+            const otDateKeys = Array.from(ot.byDateHours.keys()).sort();
+
+            let rangeStart = startStr;
+            let rangeEnd = endStr;
+            if (otDateKeys.length > 0) {
+                if (!rangeStart || otDateKeys[0] < rangeStart) rangeStart = otDateKeys[0];
+                if (!rangeEnd || otDateKeys[otDateKeys.length - 1] > rangeEnd) rangeEnd = otDateKeys[otDateKeys.length - 1];
+            }
+
+            if (rangeStart && rangeEnd) {
+                const cur = parseDateKey(rangeStart);
+                const endD = parseDateKey(rangeEnd);
+                while (cur <= endD && tsDates.length < 35) {
                     tsDates.push(new Date(cur.getTime()));
                     cur.setUTCDate(cur.getUTCDate() + 1);
                 }
             }
 
-            const activeSet = new Set(groupedData.map(g => g.dateKey));
+            const activeSet = new Set(groupedData.map(g => normalizeDateKey(g.dateKey)));
+            const leaveInfo = getLeaveTotalsInRange(tsDates);
+            const leaveMap = leaveInfo.map;
+
             let thead = `<thead><tr class="bg-[#D9E1F2] font-bold"><th class="border border-slate-900 px-1.5 py-1 text-left w-8">Date</th><th class="border border-slate-900 px-1.5 py-1 text-left w-28"></th>`;
             tsDates.forEach(d => {
                 const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
@@ -1517,7 +2542,11 @@
             let totalHours = 0;
             let totalDays = 0;
             tsDates.forEach(d => {
-                if (activeSet.has(toDateKey(d))) {
+                const key = toDateKey(d);
+                const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                const lv = leaveMap.get(key);
+                const isBlockedByLeave = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                if (!isWk && !isBlockedByLeave && activeSet.has(key)) {
                     totalHours += 8;
                     totalDays += 1;
                 }
@@ -1530,9 +2559,22 @@
                     const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
                     const key = toDateKey(d);
                     let val = '';
-                    if (code === 'WH' && activeSet.has(key)) val = '8';
+                    const otVal = ot.byDateHours.get(key);
+                    const lv = leaveMap.get(key);
+                    const isBlockedByLeave = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+
+                    if (code === 'WH' && !isWk && !isBlockedByLeave && activeSet.has(key)) val = '8';
+                    if (code === 'OT' && typeof otVal === 'number' && otVal > 0) val = `<span class="font-bold text-amber-800">${otVal}</span>`;
+                    if (lv && lv.code === code && (code === 'H' || !isWk)) {
+                        val = `<span class="font-bold text-rose-700" title="${escapeHtml(lv.note || code)}">${code}</span>`;
+                    }
                     if (code === 'W' && isWk) val = 'W';
-                    tbody += `<td class="border border-slate-900 px-0.5 py-1 text-center ${isWk ? 'bg-slate-100' : ''}">${val}</td>`;
+
+                    let cellBg = isWk ? 'bg-slate-100' : '';
+                    if (code === 'OT' && typeof otVal === 'number' && otVal > 0) cellBg = 'bg-amber-100';
+                    if (lv && lv.code === code && (code === 'H' || !isWk)) cellBg = 'bg-rose-100';
+
+                    tbody += `<td class="border border-slate-900 px-0.5 py-1 text-center ${cellBg}">${val}</td>`;
                 });
                 tbody += `</tr>`;
             });
@@ -1540,22 +2582,36 @@
             tsDates.forEach(d => {
                 const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
                 const key = toDateKey(d);
-                tbody += `<td class="border border-slate-900 px-0.5 py-1 text-center">${(!isWk && activeSet.has(key)) ? '8' : ''}</td>`;
+                const lv = leaveMap.get(key);
+                const isBlockedByLeave = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                const wh = (!isWk && !isBlockedByLeave && activeSet.has(key)) ? 8 : 0;
+                const otH = ot.byDateHours.get(key) || 0;
+                const sum = wh + otH;
+                tbody += `<td class="border border-slate-900 px-0.5 py-1 text-center">${sum > 0 ? sum : ''}</td>`;
             });
             tbody += `</tr></tbody>`;
             if (timesheetPreviewTable) {
                 timesheetPreviewTable.innerHTML = thead + tbody;
             }
 
+            const hStat = leaveInfo.stats.H || { hours: 0, days: 0 };
+            const alStat = leaveInfo.stats.AL || { hours: 0, days: 0 };
+            const sStat = leaveInfo.stats.S || { hours: 0, days: 0 };
+            const uStat = leaveInfo.stats.U || { hours: 0, days: 0 };
+            const cStat = leaveInfo.stats.C || { hours: 0, days: 0 };
+
+            const grandHours = totalHours + ot.totalHours;
+            const grandDays = Number((totalDays + ot.totalDays).toFixed(2));
+
             if (timesheetRecapBody) {
                 const rows = [
                     ['WH', '- Work Hours', totalHours, totalDays],
-                    ['OT', '- Over Time', 0, 0],
-                    ['H', '- Holidays', '', 0],
-                    ['AL', '- Annual Leave', '', 0],
-                    ['S', '- Sick Leave', '', 0],
-                    ['U', '- Unpaid Leave', '', 0],
-                    ['C', '- Comp. Off', '', 0]
+                    ['OT', '- Over Time', ot.totalHours, ot.totalDays],
+                    ['H', '- Holidays', hStat.hours || '', hStat.days],
+                    ['AL', '- Annual Leave', alStat.hours || '', alStat.days],
+                    ['S', '- Sick Leave', sStat.hours || '', sStat.days],
+                    ['U', '- Unpaid Leave', uStat.hours || '', uStat.days],
+                    ['C', '- Comp. Off', cStat.hours || '', cStat.days]
                 ];
                 let rHtml = '';
                 rows.forEach(([c, l, h, d]) => {
@@ -1567,8 +2623,8 @@
                 });
                 rHtml += `<tr class="bg-[#D9E1F2] font-bold">
                     <td class="border border-slate-900 px-1.5 py-1">TOTAL</td>
-                    <td class="border border-slate-900 px-1.5 py-1 text-center">${totalHours}</td>
-                    <td class="border border-slate-900 px-1.5 py-1 text-center">${totalDays}</td>
+                    <td class="border border-slate-900 px-1.5 py-1 text-center">${grandHours}</td>
+                    <td class="border border-slate-900 px-1.5 py-1 text-center">${grandDays}</td>
                 </tr>`;
                 timesheetRecapBody.innerHTML = rHtml;
             }
@@ -1613,12 +2669,50 @@
             return canvas.toDataURL('image/png');
         }
 
-        // Download PDF handler (Vector jsPDF+AutoTable for Mandays, html2pdf for Timesheet)
+        function createPojLogoBase64() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 320;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#0E7C0F';
+            ctx.fillRect(8, 8, 10, 44);
+            ctx.fillStyle = '#82E600';
+            ctx.beginPath(); ctx.arc(33, 24, 12, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#0E7C0F';
+            ctx.lineWidth = 8.5;
+            ctx.beginPath(); ctx.moveTo(49, 8); ctx.lineTo(49, 34); ctx.arc(32, 34, 17, 0, Math.PI / 2, false); ctx.lineTo(21, 51); ctx.stroke();
+
+            ctx.fillStyle = '#0E7C0F';
+            ctx.font = 'bold 18px Arial, sans-serif';
+            ctx.fillText('PESONNA OPTIMA JASA', 64, 30);
+            ctx.font = 'italic 15px Arial, sans-serif';
+            ctx.fillText('Solution & Trust', 64, 48);
+            return canvas.toDataURL('image/png');
+        }
+
+        // Download PDF handler
         if (downloadPdfBtn) {
             downloadPdfBtn.addEventListener('click', async () => {
-                if (groupedData.length === 0) {
-                    showToast('Masukkan data CSV terlebih dahulu.', 'error');
+                const ot = getOvertimeTotals();
+                const hasAnyData = groupedData.length > 0 || ot.valid.length > 0 || Boolean(filterStartDateInput.value && filterEndDateInput.value);
+                if (!hasAnyData) {
+                    showToast('Masukkan data CSV atau atur rentang tanggal terlebih dahulu.', 'error');
                     return;
+                }
+
+                if (previewSection.classList.contains('hidden')) {
+                    previewSection.classList.remove('hidden');
+                    emptyState.classList.add('hidden');
+                }
+                if (groupedData.length > 0) {
+                    renderPreview();
+                } else {
+                    renderOvertimePreviewTable();
+                    renderMandaysMetaAndRecap();
+                    renderTimesheetPreview();
                 }
 
                 const isTimesheetActive = !previewPanelTimesheet.classList.contains('hidden');
@@ -1627,7 +2721,6 @@
                     ? `TIMESHEET_${empNameSafe}.pdf`
                     : `MANDAYS_REPORT_${empNameSafe}.pdf`;
 
-                // === MANDAYS PDF: Vector jsPDF + AutoTable (never clips text or breaks rows mid-line!) ===
                 if (!isTimesheetActive && window.jspdf && typeof window.jspdf.jsPDF === 'function') {
                     const origHtml = downloadPdfBtn.innerHTML;
                     try {
@@ -1636,7 +2729,7 @@
 
                         const { jsPDF } = window.jspdf;
                         const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-                        const pageW = doc.internal.pageSize.getWidth(); // 297
+                        const pageW = doc.internal.pageSize.getWidth();
                         const marginX = 10;
 
                         const cfg = {
@@ -1653,7 +2746,6 @@
                             signDate: document.getElementById('signDate').value.trim()
                         };
 
-                        // Logos
                         const leftLogo = customLogoLeftBase64 || createPegadaianLogoBase64();
                         const rightLogo = customLogoRightBase64 || createPojLogoBase64();
                         const leftExt = (customLogoLeftBase64 && customLogoLeftExt === 'jpeg') ? 'JPEG' : 'PNG';
@@ -1661,14 +2753,12 @@
                         doc.addImage(leftLogo, leftExt, marginX, 7, 42, 10.5);
                         doc.addImage(rightLogo, rightExt, pageW - marginX - 48, 7, 48, 9.6);
 
-                        // Title
                         doc.setFont('helvetica', 'bold');
                         doc.setFontSize(12);
                         doc.text('MANDAYS CONSUMPTION REPORT', pageW / 2, 12, { align: 'center' });
                         doc.setFontSize(9.5);
                         doc.text(cfg.companyName, pageW / 2, 17, { align: 'center' });
 
-                        // Metadata Grid
                         doc.setFontSize(7.5);
                         const metaLeft = [
                             ['Client Site', cfg.clientSite],
@@ -1701,7 +2791,6 @@
                             my += 4.5;
                         }
 
-                        // Section A. Regular
                         doc.setFont('helvetica', 'bold');
                         doc.setFontSize(8.5);
                         doc.text('A. Regular', marginX, my + 3);
@@ -1723,14 +2812,29 @@
                                     row.push({ content: '1', rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
                                 }
                                 row.push({ content: url, styles: { halign: 'center', valign: 'middle', fontSize: 6.5 } });
-                                row.push({ content: '', styles: { halign: 'center' } });
+                                row.push({ content: item.ref || '', styles: { halign: 'center' } });
                                 row.push({ content: '', styles: { halign: 'center' } });
                                 regBody.push(row);
                             });
                         });
 
+                        if (regBody.length === 0) {
+                            regBody.push([
+                                { content: '-', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } },
+                                { content: 'Tidak ada data reguler pada rentang tanggal ini.', styles: { halign: 'center', textColor: [100, 116, 139] } },
+                                { content: '0', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } }
+                            ]);
+                        }
+
                         const totalMd = groupedData.length;
                         const totalHr = totalMd * 8;
+                        const grandHr = totalHr + ot.totalHours;
+                        const grandMd = Number((totalMd + ot.totalDays).toFixed(2));
+
                         regBody.push([
                             { content: 'Total Mandays Reguler', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
                             { content: String(totalMd), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
@@ -1767,34 +2871,77 @@
                                 fontStyle: 'bold',
                                 halign: 'center',
                                 valign: 'middle',
-                                cellPadding: { top: 1.2, bottom: 1.2, left: 1, right: 1 },
-                                lineColor: [0, 0, 0],
-                                lineWidth: 0.18
+                                cellPadding: { top: 1.2, bottom: 1.2, left: 1, right: 1 }
                             },
                             columnStyles: {
-                                0: { cellWidth: 9 },
+                                0: { cellWidth: 9, halign: 'center' },
                                 1: { cellWidth: 22 },
                                 2: { cellWidth: 105 },
                                 3: { cellWidth: 22 },
-                                4: { cellWidth: 67, fontSize: 6 },
+                                4: { cellWidth: 67 },
                                 5: { cellWidth: 28 },
                                 6: { cellWidth: 24 }
-                            },
-                            rowPageBreak: 'avoid'
+                            }
                         });
 
-                        // Section B. Overtime
-                        let nextY = doc.lastAutoTable.finalY + 3.5;
-                        if (nextY > 158) {
-                            doc.addPage();
-                            nextY = 12;
-                        }
+                        const nextY = doc.lastAutoTable.finalY || (my + 20);
                         doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(8);
-                        doc.text('B. Overtime', marginX, nextY);
+                        doc.setFontSize(8.5);
+                        doc.text('B. Overtime', marginX, nextY + 4.5);
+
+                        const otRows = [];
+                        if (ot.valid.length > 0) {
+                            const groupedOtPdf = [];
+                            const mapOtPdf = new Map();
+                            ot.valid.forEach(e => {
+                                if (!mapOtPdf.has(e.dateKey)) {
+                                    const g = { dateKey: e.dateKey, hours: ot.byDateHours.get(e.dateKey) ?? e.hours, items: [] };
+                                    mapOtPdf.set(e.dateKey, g);
+                                    groupedOtPdf.push(g);
+                                }
+                                mapOtPdf.get(e.dateKey).items.push(e);
+                            });
+
+                            groupedOtPdf.forEach((grp, gIdx) => {
+                                const span = grp.items.length;
+                                const dDisp = formatDateDisplay(parseDateKey(grp.dateKey), dateFmt);
+                                grp.items.forEach((e, iIdx) => {
+                                    const row = [];
+                                    if (iIdx === 0) {
+                                        row.push({ content: String(gIdx + 1), rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
+                                        row.push({ content: dDisp, rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
+                                    }
+                                    row.push({ content: e.description || '', styles: { halign: 'left', valign: 'middle' } });
+                                    if (iIdx === 0) {
+                                        row.push({ content: String(grp.hours), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
+                                    }
+                                    row.push({ content: e.jira ? (buildJiraUrl(e.jira) || e.jira) : '', styles: { halign: 'center', valign: 'middle' } });
+                                    row.push({ content: '', styles: { halign: 'center', valign: 'middle' } });
+                                    row.push({ content: e.ref || '', styles: { halign: 'center', valign: 'middle' } });
+                                    otRows.push(row);
+                                });
+                            });
+                        } else {
+                            otRows.push(
+                                ['1', '', '', '', '', '', ''],
+                                ['2', '', '', '', '', '', ''],
+                                ['3', '', '', '', '', '', '']
+                            );
+                        }
+
+                        otRows.push([
+                            { content: 'Total Hours Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: String(ot.totalHours), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
+                        ]);
+                        otRows.push([
+                            { content: 'Total Days Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: String(ot.totalDays), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
+                        ]);
 
                         doc.autoTable({
-                            startY: nextY + 1.5,
+                            startY: nextY + 6,
                             margin: { left: marginX, right: marginX },
                             theme: 'grid',
                             head: [[
@@ -1806,21 +2953,7 @@
                                 'CRF/G-Canvas\nNo.',
                                 'Ket./ Nomor\nSurat Tugas'
                             ]],
-                            body: [
-                                ['1', '', '', '', '', '', ''],
-                                ['2', '', '', '', '', '', ''],
-                                ['3', '', '', '', '', '', ''],
-                                [
-                                    { content: 'Total Hours Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: '0', styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
-                                ],
-                                [
-                                    { content: 'Total Days Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: '0', styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
-                                ]
-                            ],
+                            body: otRows,
                             styles: {
                                 font: 'helvetica',
                                 fontSize: 6.5,
@@ -1849,14 +2982,12 @@
                             }
                         });
 
-                        // RECAP + Signatures + Stamp Box
                         let sigY = doc.lastAutoTable.finalY + 4.5;
                         if (sigY > 168) {
                             doc.addPage();
                             sigY = 14;
                         }
 
-                        // RECAP table on left
                         doc.autoTable({
                             startY: sigY,
                             margin: { left: marginX },
@@ -1865,11 +2996,11 @@
                             head: [['RECAP', 'Hours', 'Days']],
                             body: [
                                 ['REG - Work Hours', String(totalHr), String(totalMd)],
-                                ['OT - Over Time', '0', '0'],
+                                ['OT - Over Time', String(ot.totalHours), String(ot.totalDays)],
                                 [
                                     { content: 'TOTAL', styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: String(totalHr), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: String(totalMd), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } }
+                                    { content: String(grandHr), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: String(grandMd), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } }
                                 ]
                             ],
                             styles: {
@@ -1894,7 +3025,6 @@
                             }
                         });
 
-                        // Signatures in middle
                         const sx = 88;
                         doc.setFontSize(7);
                         doc.setFont('helvetica', 'bold');
@@ -1919,7 +3049,6 @@
                             doc.setFontSize(7);
                         });
 
-                        // Stamp / Keterangan Box on right
                         doc.setDrawColor(0, 0, 0);
                         doc.setLineWidth(0.25);
                         doc.rect(pageW - marginX - 42, sigY, 42, 34);
@@ -1937,247 +3066,344 @@
                     }
                 }
 
-                // === TIMESHEET PDF (html2pdf single-page Landscape A4) ===
-                const targetEl = isTimesheetActive ? previewPanelTimesheet.firstElementChild : previewPanelMandays.firstElementChild;
-                if (typeof window.html2pdf === 'function' && targetEl) {
+                // === TIMESHEET PDF (Vector jsPDF + AutoTable) ===
+                const targetEl = previewPanelTimesheet.firstElementChild;
+                if (window.jspdf && typeof window.jspdf.jsPDF === 'function' && targetEl) {
                     const origHtml = downloadPdfBtn.innerHTML;
                     try {
                         downloadPdfBtn.disabled = true;
                         downloadPdfBtn.textContent = 'Membuat PDF...';
 
-                        // Pastikan clone diletakkan di dalam viewport (left: 0, top: 0) agar html2canvas tidak merender halaman blank/terpotong
-                        const wrapper = document.createElement('div');
-                        wrapper.style.position = 'absolute';
-                        wrapper.style.left = '0';
-                        wrapper.style.top = '0';
-                        wrapper.style.width = '1120px';
-                        wrapper.style.background = '#ffffff';
-                        wrapper.style.padding = '16px';
-                        wrapper.style.zIndex = '9999';
-                        wrapper.style.pointerEvents = 'none';
+                        const { jsPDF } = window.jspdf;
+                        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+                        const pageW = doc.internal.pageSize.getWidth();
+                        const marginX = 9;
+                        const usableW = pageW - marginX * 2;
 
-                        const clone = targetEl.cloneNode(true);
-                        clone.style.minWidth = '1088px';
-                        clone.style.width = '1088px';
-                        clone.style.maxWidth = '1088px';
-                        clone.style.background = '#ffffff';
-                        clone.style.margin = '0';
-                        clone.style.padding = '12px';
-                        clone.style.border = 'none';
-                        clone.style.boxShadow = 'none';
-                        clone.querySelectorAll('.max-h-\\[420px\\], .table-container').forEach(el => {
-                            el.style.maxHeight = 'none';
-                            el.style.overflow = 'visible';
-                        });
-                        clone.querySelectorAll('.inline-date-input').forEach(el => el.remove());
-
-                        // Ganti SVG logo default dengan PNG Base64 agar tidak hilang/blank di PDF
-                        if (!customLogoLeftBase64) {
-                            const leftPng = createPegadaianLogoBase64();
-                            clone.querySelectorAll('#tsLogoLeftContainer, #mdLogoLeftContainer').forEach(c => {
-                                c.innerHTML = `<img src="${leftPng}" style="height:44px;width:auto;display:block;">`;
-                            });
-                        }
-                        if (!customLogoRightBase64) {
-                            const rightPng = createPojLogoBase64();
-                            clone.querySelectorAll('#tsLogoRightContainer, #mdLogoRightContainer').forEach(c => {
-                                c.innerHTML = `<img src="${rightPng}" style="height:40px;width:auto;display:block;">`;
-                            });
-                        }
-
-                        // Pastikan semua garis tabel hitam dan rapi
-                        clone.querySelectorAll('table').forEach(tbl => {
-                            tbl.style.borderCollapse = 'collapse';
-                            tbl.style.width = '100%';
-                            tbl.style.pageBreakInside = 'auto';
-                            if (isTimesheetActive) {
-                                tbl.style.tableLayout = 'auto';
-                            } else {
-                                tbl.style.tableLayout = 'fixed';
-                            }
-                        });
-                        clone.querySelectorAll('thead').forEach(thead => {
-                            thead.style.display = 'table-header-group';
-                        });
-                        clone.querySelectorAll('th, td').forEach(cell => {
-                            cell.style.borderColor = '#000000';
-                            cell.style.wordBreak = 'break-word';
-                            cell.style.overflowWrap = 'anywhere';
-                            cell.style.fontSize = isTimesheetActive ? '10px' : '9px';
-                            cell.style.lineHeight = isTimesheetActive ? '1.3' : '1.25';
-                            cell.style.padding = isTimesheetActive ? '3px 4px' : '3px 5px';
-                            cell.style.verticalAlign = 'middle';
-                        });
-                        clone.querySelectorAll('tr').forEach(tr => {
-                            tr.style.pageBreakInside = 'avoid';
-                            tr.style.breakInside = 'avoid';
-                        });
-
-                        // Rapikan khusus lebar kolom & sticky header untuk tabel Mandays PDF
-                        if (!isTimesheetActive) {
-                            clone.querySelectorAll('thead').forEach(th => {
-                                th.style.position = 'static';
-                                th.classList.remove('sticky', 'top-0', 'z-10');
-                            });
-                            const mdTables = clone.querySelectorAll('table');
-                            // Tabel 0: A. Regular, Tabel 1: B. Overtime
-                            [mdTables[0], mdTables[1]].forEach(tbl => {
-                                if (!tbl) return;
-                                const headerCells = tbl.querySelectorAll('thead tr th');
-                                const widths = ['4%', '11%', '33%', '9%', '22%', '11%', '10%'];
-                                headerCells.forEach((hc, idx) => {
-                                    if (widths[idx]) {
-                                        hc.style.width = widths[idx];
-                                        hc.style.minWidth = '0';
-                                    }
-                                });
-                            });
-
-                            // Ratakan rowspan di dalam clone PDF agar tidak pernah menggeser kolom saat pindah halaman
-                            const regTbody = mdTables[0] ? mdTables[0].querySelector('tbody') : null;
-                            if (regTbody) {
-                                const rows = Array.from(regTbody.querySelectorAll('tr'));
-                                rows.forEach(tr => {
-                                    const tds = Array.from(tr.querySelectorAll('td'));
-                                    const firstTd = tds[0];
-                                    const rs = firstTd ? parseInt(firstTd.getAttribute('rowspan') || '1', 10) : 1;
-                                    if (rs > 1) {
-                                        const noText = tds[0].innerHTML;
-                                        const dateText = tds[1].innerHTML;
-                                        const durText = tds[3].innerHTML;
-                                        // Hapus rowspan pada baris pertama grup
-                                        tds[0].removeAttribute('rowspan');
-                                        tds[1].removeAttribute('rowspan');
-                                        tds[3].removeAttribute('rowspan');
-                                        const startIdx = rows.indexOf(tr);
-                                        for (let k = 1; k < rs; k++) {
-                                            const subTr = rows[startIdx + k];
-                                            if (!subTr) break;
-                                            const tdNo = document.createElement('td');
-                                            tdNo.className = tds[0].className;
-                                            tdNo.style.cssText = tds[0].style.cssText;
-                                            tdNo.innerHTML = '';
-                                            const tdDate = document.createElement('td');
-                                            tdDate.className = tds[1].className;
-                                            tdDate.style.cssText = tds[1].style.cssText;
-                                            tdDate.innerHTML = '';
-                                            const tdDur = document.createElement('td');
-                                            tdDur.className = tds[3].className;
-                                            tdDur.style.cssText = tds[3].style.cssText;
-                                            tdDur.innerHTML = '';
-                                            // Sisipkan kolom No. dan Date di depan Description, lalu Duration setelah Description
-                                            const descTd = subTr.children[0];
-                                            subTr.insertBefore(tdNo, descTd);
-                                            subTr.insertBefore(tdDate, descTd);
-                                            if (descTd && descTd.nextSibling) {
-                                                subTr.insertBefore(tdDur, descTd.nextSibling);
-                                            } else {
-                                                subTr.appendChild(tdDur);
-                                            }
-                                            // Hilangkan garis batas horizontal antar baris dalam 1 tanggal agar tetap menyatu rapi
-                                            if (k === 1) {
-                                                tds[0].style.borderBottom = 'none';
-                                                tds[1].style.borderBottom = 'none';
-                                                tds[3].style.borderBottom = 'none';
-                                            }
-                                            tdNo.style.borderTop = 'none';
-                                            tdDate.style.borderTop = 'none';
-                                            tdDur.style.borderTop = 'none';
-                                            if (k < rs - 1) {
-                                                tdNo.style.borderBottom = 'none';
-                                                tdDate.style.borderBottom = 'none';
-                                                tdDur.style.borderBottom = 'none';
-                                            }
-                                        }
-                                    }
-                                });
-                            }
-                        }
-
-                        wrapper.appendChild(clone);
-                        document.body.appendChild(wrapper);
-
-                        // Beri jeda singkat agar layout & gambar PNG selesai dirender browser
-                        await new Promise(resolve => setTimeout(resolve, 250));
-
-                        const fullWidth = Math.max(clone.scrollWidth, 1120);
-                        const fullHeight = Math.max(clone.scrollHeight, 600);
-
-                        const opt = {
-                            margin: [6, 6, 6, 6],
-                            filename,
-                            image: { type: 'png', quality: 1 },
-                            html2canvas: {
-                                scale: 2,
-                                useCORS: true,
-                                allowTaint: true,
-                                logging: false,
-                                backgroundColor: '#ffffff',
-                                scrollX: 0,
-                                scrollY: 0,
-                                x: 0,
-                                y: 0,
-                                width: fullWidth,
-                                height: fullHeight,
-                                windowWidth: fullWidth,
-                                windowHeight: fullHeight
-                            },
-                            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape', compress: true },
-                            pagebreak: { mode: ['avoid-all', 'css', 'legacy'], avoid: ['tr', 'thead', '.avoid-break'] }
+                        const cfg = {
+                            companyName: document.getElementById('companyName').value.trim(),
+                            clientSite: document.getElementById('clientSite').value.trim(),
+                            workUnit: document.getElementById('workUnit').value.trim(),
+                            deptHeadName: document.getElementById('deptHeadName').value.trim(),
+                            supervisor: document.getElementById('supervisor').value.trim(),
+                            squad: document.getElementById('squad').value.trim(),
+                            employeeName: document.getElementById('employeeName').value.trim(),
+                            employeeNo: document.getElementById('employeeNo').value.trim(),
+                            monthFrom: document.getElementById('monthFrom').value.trim().toUpperCase(),
+                            monthTo: document.getElementById('monthTo').value.trim().toUpperCase(),
+                            signDate: document.getElementById('signDate').value.trim()
                         };
 
-                        try {
-                            await window.html2pdf().set(opt).from(clone).toPdf().get('pdf').then((pdf) => {
-                                // Untuk Timesheet, paksa skala agar benar-benar muat 1 halaman A4 Landscape tanpa kepotong
-                                if (isTimesheetActive && pdf.internal.getNumberOfPages() > 1) {
-                                    // Hapus halaman berlebih jika hanya sisa margin tipis
-                                    const pageCount = pdf.internal.getNumberOfPages();
-                                    for (let i = pageCount; i > 1; i--) {
-                                        pdf.deletePage(i);
+                        const leftLogo = customLogoLeftBase64 || createPegadaianLogoBase64();
+                        const rightLogo = customLogoRightBase64 || createPojLogoBase64();
+                        const leftExt = (customLogoLeftBase64 && customLogoLeftExt === 'jpeg') ? 'JPEG' : 'PNG';
+                        const rightExt = (customLogoRightBase64 && customLogoRightExt === 'jpeg') ? 'JPEG' : 'PNG';
+                        doc.addImage(leftLogo, leftExt, marginX, 7, 44, 11);
+                        doc.addImage(rightLogo, rightExt, pageW - marginX - 50, 7, 50, 10);
+
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(12);
+                        doc.text('REKAPITULASI PERHITUNGAN LEMBAR KERJA', pageW / 2, 12.5, { align: 'center' });
+                        doc.setFontSize(9.5);
+                        doc.text(cfg.companyName || 'PT Pesonna Optima Jasa', pageW / 2, 17.5, { align: 'center' });
+
+                        doc.setFontSize(7.5);
+                        const metaLeft = [
+                            ['Client Site', cfg.clientSite],
+                            ['Work Unit', cfg.workUnit],
+                            ['Dept. Head Name', cfg.deptHeadName],
+                            ['Supervisor', cfg.supervisor]
+                        ];
+                        const metaRight = [
+                            ['Squad', cfg.squad],
+                            ['Employee Name', cfg.employeeName],
+                            ['Employee No.', cfg.employeeNo],
+                            ['Month', `${cfg.monthFrom}        ${cfg.monthTo}`]
+                        ];
+                        let my = 24.5;
+                        doc.setDrawColor(0, 0, 0);
+                        doc.setLineWidth(0.2);
+                        for (let i = 0; i < 4; i++) {
+                            doc.setFont('helvetica', 'normal');
+                            doc.text(metaLeft[i][0], marginX, my);
+                            doc.text(':', marginX + 26, my);
+                            doc.text(metaLeft[i][1], marginX + 29, my);
+                            doc.line(marginX + 29, my + 0.9, 132, my + 0.9);
+
+                            const rx = 165;
+                            doc.text(metaRight[i][0], rx, my);
+                            doc.text(':', rx + 26, my);
+                            doc.setFont('helvetica', i === 3 ? 'bold' : 'normal');
+                            doc.text(metaRight[i][1], rx + 29, my);
+                            doc.line(rx + 29, my + 0.9, pageW - marginX, my + 0.9);
+                            my += 4.6;
+                        }
+
+                        const startStr = filterStartDateInput.value || minDateKey;
+                        const endStr = filterEndDateInput.value || maxDateKey;
+                        const otDateKeys = Array.from(ot.byDateHours.keys()).sort();
+                        let rangeStart = startStr;
+                        let rangeEnd = endStr;
+                        if (otDateKeys.length > 0) {
+                            if (!rangeStart || otDateKeys[0] < rangeStart) rangeStart = otDateKeys[0];
+                            if (!rangeEnd || otDateKeys[otDateKeys.length - 1] > rangeEnd) rangeEnd = otDateKeys[otDateKeys.length - 1];
+                        }
+
+                        const tsDates = [];
+                        if (rangeStart && rangeEnd) {
+                            const cur = parseDateKey(rangeStart);
+                            const endD = parseDateKey(rangeEnd);
+                            if (!isNaN(cur.getTime()) && !isNaN(endD.getTime()) && cur <= endD) {
+                                const diffDays = Math.floor((endD - cur) / 86400000) + 1;
+                                if (diffDays > 35) {
+                                    cur.setUTCDate(endD.getUTCDate() - 34);
+                                }
+                                while (cur <= endD && tsDates.length < 35) {
+                                    tsDates.push(new Date(cur.getTime()));
+                                    cur.setUTCDate(cur.getUTCDate() + 1);
+                                }
+                            }
+                        }
+
+                        const activeSet = new Set(groupedData.map(g => normalizeDateKey(g.dateKey)));
+                        const leaveInfo = getLeaveTotalsInRange(tsDates);
+                        const leaveMap = leaveInfo.map;
+
+                        const codeColW = 10;
+                        const labelColW = 27;
+                        const dayColW = tsDates.length > 0 ? (usableW - codeColW - labelColW) / tsDates.length : 8;
+
+                        const headRow = ['Date', ''].concat(tsDates.map(d => String(d.getUTCDate())));
+                        const tsCodes = [
+                            ['WH', '- Work Hours'],
+                            ['OT', '- Over Time'],
+                            ['H', '- Holidays'],
+                            ['AL', '- Annual Leave'],
+                            ['S', '- Sick Leave'],
+                            ['U', '- Unpaid Leave'],
+                            ['C', '- Comp. Off'],
+                            ['W', '- Weekend']
+                        ];
+
+                        let totalHours = 0;
+                        let totalDays = 0;
+                        const bodyRows = tsCodes.map(([code, label]) => {
+                            const row = [
+                                { content: code, styles: { halign: 'center', fontStyle: 'bold' } },
+                                { content: label, styles: { halign: 'left' } }
+                            ];
+                            tsDates.forEach(d => {
+                                const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                                const key = toDateKey(d);
+                                const otVal = ot.byDateHours.get(key);
+                                const lv = leaveMap.get(key);
+                                const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+
+                                let text = '';
+                                let fillColor = isWk ? [241, 245, 249] : null;
+                                let textColor = [0, 0, 0];
+                                let fontStyle = 'normal';
+
+                                if (code === 'WH' && !isWk && !isBlocked && activeSet.has(key)) text = '8';
+                                if (code === 'OT' && typeof otVal === 'number' && otVal > 0) {
+                                    text = String(otVal);
+                                    fillColor = [254, 243, 199];
+                                    textColor = [146, 64, 14];
+                                    fontStyle = 'bold';
+                                }
+                                if (lv && lv.code === code && (code === 'H' || !isWk)) {
+                                    text = code;
+                                    fillColor = [254, 226, 226];
+                                    textColor = [190, 18, 60];
+                                    fontStyle = 'bold';
+                                }
+                                if (code === 'W' && isWk) text = 'W';
+
+                                const cellStyle = { halign: 'center', fontStyle, textColor };
+                                if (fillColor) cellStyle.fillColor = fillColor;
+                                row.push({ content: text, styles: cellStyle });
+                            });
+                            return row;
+                        });
+
+                        const totalRowCells = [
+                            { content: 'Total', colSpan: 2, styles: { halign: 'left', fontStyle: 'bold', fillColor: [217, 225, 242] } }
+                        ];
+                        tsDates.forEach(d => {
+                            const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                            const key = toDateKey(d);
+                            const lv = leaveMap.get(key);
+                            const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                            const wh = (!isWk && !isBlocked && activeSet.has(key)) ? 8 : 0;
+                            if (wh > 0) {
+                                totalHours += 8;
+                                totalDays += 1;
+                            }
+                            const otH = ot.byDateHours.get(key) || 0;
+                            const sum = wh + otH;
+                            totalRowCells.push({
+                                content: sum > 0 ? String(sum) : '',
+                                styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] }
+                            });
+                        });
+                        bodyRows.push(totalRowCells);
+
+                        const columnStyles = {
+                            0: { cellWidth: codeColW },
+                            1: { cellWidth: labelColW }
+                        };
+                        for (let i = 0; i < tsDates.length; i++) {
+                            columnStyles[2 + i] = { cellWidth: dayColW };
+                        }
+
+                        doc.autoTable({
+                            startY: 44.5,
+                            margin: { left: marginX, right: marginX },
+                            theme: 'grid',
+                            head: [headRow],
+                            body: bodyRows,
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.5,
+                                cellPadding: { top: 1.1, bottom: 1.1, left: 0.5, right: 0.5 },
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0],
+                                valign: 'middle'
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center',
+                                valign: 'middle'
+                            },
+                            columnStyles,
+                            didParseCell: (data) => {
+                                if (data.section === 'head' && data.column.index >= 2) {
+                                    const d = tsDates[data.column.index - 2];
+                                    if (d && (d.getUTCDay() === 0 || d.getUTCDay() === 6)) {
+                                        data.cell.styles.fillColor = [226, 232, 240];
                                     }
                                 }
-                            }).save();
-                        } finally {
-                            document.body.removeChild(wrapper);
-                        }
+                            }
+                        });
+
+                        let noteY = doc.lastAutoTable.finalY + 3.8;
+                        doc.setFont('helvetica', 'italic');
+                        doc.setFontSize(6.8);
+                        doc.text(
+                            'Please write the corresponding alphabets (AL for Annual Leave, S for Sick Leave, C for Comp Off, etc) against the appropriate date.',
+                            pageW / 2,
+                            noteY,
+                            { align: 'center' }
+                        );
+                        doc.setDrawColor(0, 0, 0);
+                        doc.setLineWidth(0.5);
+                        doc.line(marginX, noteY + 1.8, pageW - marginX, noteY + 1.8);
+
+                        const hStat = leaveInfo.stats.H || { hours: 0, days: 0 };
+                        const alStat = leaveInfo.stats.AL || { hours: 0, days: 0 };
+                        const sStat = leaveInfo.stats.S || { hours: 0, days: 0 };
+                        const uStat = leaveInfo.stats.U || { hours: 0, days: 0 };
+                        const cStat = leaveInfo.stats.C || { hours: 0, days: 0 };
+                        const grandHours = totalHours + ot.totalHours;
+                        const grandDays = Number((totalDays + ot.totalDays).toFixed(2));
+
+                        const recapStartY = noteY + 5.5;
+                        doc.autoTable({
+                            startY: recapStartY,
+                            margin: { left: marginX },
+                            tableWidth: 68,
+                            theme: 'grid',
+                            head: [['RECAP', 'HOURS', 'Days']],
+                            body: [
+                                ['WH  - Work Hours', String(totalHours), String(totalDays)],
+                                ['OT  - Over Time', String(ot.totalHours), String(ot.totalDays)],
+                                [
+                                    { content: 'H  - Holidays', styles: hStat.days > 0 ? { fillColor: [254, 226, 226], textColor: [190, 18, 60], fontStyle: 'bold' } : {} },
+                                    { content: hStat.hours ? String(hStat.hours) : '', styles: hStat.days > 0 ? { fillColor: [254, 226, 226], textColor: [190, 18, 60], fontStyle: 'bold' } : {} },
+                                    { content: String(hStat.days), styles: hStat.days > 0 ? { fillColor: [254, 226, 226], textColor: [190, 18, 60], fontStyle: 'bold' } : {} }
+                                ],
+                                ['AL  - Annual Leave', alStat.hours ? String(alStat.hours) : '', String(alStat.days)],
+                                ['S  - Sick Leave', sStat.hours ? String(sStat.hours) : '', String(sStat.days)],
+                                ['U  - Unpaid Leave', uStat.hours ? String(uStat.hours) : '', String(uStat.days)],
+                                ['C  - Comp. Off', cStat.hours ? String(cStat.hours) : '', String(cStat.days)],
+                                [
+                                    { content: 'TOTAL', styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: String(grandHours), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                    { content: String(grandDays), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } }
+                                ]
+                            ],
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.5,
+                                cellPadding: { top: 0.9, bottom: 0.9, left: 1.4, right: 1.4 },
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0]
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center'
+                            },
+                            columnStyles: {
+                                0: { cellWidth: 40 },
+                                1: { cellWidth: 15, halign: 'center' },
+                                2: { cellWidth: 13, halign: 'center' }
+                            }
+                        });
+
+                        const sx = 86;
+                        doc.setFontSize(7.2);
+                        doc.setFont('helvetica', 'bold');
+                        doc.text('I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD', sx, recapStartY + 2);
+                        doc.text(`FROM ${cfg.monthFrom} TO ${cfg.monthTo}`, sx, recapStartY + 6.2);
+
+                        const sigColW = 54;
+                        const sLabels = ['Employee', 'Supervisor', 'Departemen Head'];
+                        const sNames = [cfg.employeeName, cfg.supervisor, cfg.deptHeadName];
+                        doc.setLineWidth(0.25);
+                        sLabels.forEach((lbl, i) => {
+                            const cx = sx + i * sigColW + sigColW / 2;
+                            doc.setFont('helvetica', 'bold');
+                            doc.text(lbl, cx, recapStartY + 13, { align: 'center' });
+                            doc.line(sx + i * sigColW, recapStartY + 32, sx + (i + 1) * sigColW, recapStartY + 32);
+                            if (i < 2) {
+                                doc.line(sx + (i + 1) * sigColW, recapStartY + 28, sx + (i + 1) * sigColW, recapStartY + 32);
+                            }
+                            doc.text(sNames[i], cx, recapStartY + 36.5, { align: 'center' });
+                            doc.setFont('helvetica', 'normal');
+                            doc.setFontSize(6.6);
+                            doc.text(cfg.signDate, cx, recapStartY + 40.5, { align: 'center' });
+                            doc.setFontSize(7.2);
+                        });
+
+                        const stampW = 42;
+                        const stampH = 44;
+                        doc.rect(pageW - marginX - stampW, recapStartY, stampW, stampH);
+
+                        const footY = Math.max(doc.lastAutoTable.finalY + 5, recapStartY + stampH + 4);
+                        doc.setFont('helvetica', 'italic');
+                        doc.setFontSize(6.8);
+                        doc.text('Please Email This Form Duly Signed To:', marginX, footY);
+                        doc.text('Attn: The HR Departement', marginX, footY + 3.5);
+                        doc.text('**Leave application must be faxed with the timesheet!', pageW - marginX, footY + 1.5, { align: 'right' });
+
+                        doc.save(filename);
                         showToast(`File PDF (${filename}) berhasil diunduh.`);
                     } catch (err) {
                         console.error(err);
-                        showToast('Gagal membuat PDF otomatis, membuka dialog cetak...');
+                        showToast('Gagal membuat PDF Timesheet, membuka dialog cetak...', 'error');
                         window.print();
                     } finally {
                         downloadPdfBtn.disabled = false;
                         downloadPdfBtn.innerHTML = origHtml;
                     }
-                } else {
-                    showToast('Membuka dialog cetak PDF — pilih "Save as PDF" (Landscape A4).');
-                    setTimeout(() => window.print(), 200);
                 }
             });
-        }
-
-        function createPojLogoBase64() {
-            const canvas = document.createElement('canvas');
-            canvas.width = 320;
-            canvas.height = 64;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            ctx.fillStyle = '#0E7C0F';
-            ctx.fillRect(8, 8, 10, 44);
-            ctx.fillStyle = '#82E600';
-            ctx.beginPath(); ctx.arc(33, 24, 12, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = '#0E7C0F';
-            ctx.lineWidth = 8.5;
-            ctx.beginPath(); ctx.moveTo(49, 8); ctx.lineTo(49, 34); ctx.arc(32, 34, 17, 0, Math.PI / 2, false); ctx.lineTo(21, 51); ctx.stroke();
-
-            ctx.fillStyle = '#0E7C0F';
-            ctx.font = 'bold 18px Arial, sans-serif';
-            ctx.fillText('PESONNA OPTIMA JASA', 64, 30);
-            ctx.font = 'italic 15px Arial, sans-serif';
-            ctx.fillText('Solution & Trust', 64, 48);
-            return canvas.toDataURL('image/png');
         }
 
         function estimateRowHeight(text, charsPerLine = 66, baseHeight = 15.5) {
@@ -2216,6 +3442,7 @@
                     signDate: document.getElementById('signDate').value.trim()
                 };
 
+                const ot = getOvertimeTotals();
                 const workbook = new ExcelJS.Workbook();
                 workbook.creator = cfg.employeeName || 'Mandays Report Generator';
 
@@ -2231,9 +3458,7 @@
                 const fontBase = { name: 'Calibri', size: 10 };
                 const fontBold = { name: 'Calibri', size: 10, bold: true };
 
-                // =========================================================================
-                // SHEET 1: PERHITUNGAN LEMBAR KERJA (TIMESHEET)
-                // =========================================================================
+                // SHEET 1: TIMESHEET
                 const wsTs = workbook.addWorksheet('PERHITUNGAN LEMBAR KERJA', {
                     views: [{ showGridLines: false }],
                     pageSetup: {
@@ -2246,7 +3471,6 @@
                     }
                 });
 
-                // Embed Pegadaian & POJ Logos into Timesheet (uses uploaded image if provided)
                 const pegadaianImgId = workbook.addImage({
                     base64: customLogoLeftBase64 || createPegadaianLogoBase64(),
                     extension: customLogoLeftBase64 ? customLogoLeftExt : 'png'
@@ -2256,16 +3480,21 @@
                     extension: customLogoRightBase64 ? customLogoRightExt : 'png'
                 });
 
-                // Build date list from filter range (cutoff 26-25) or CSV min/max
                 const tsStartStr = filterStartDateInput.value || minDateKey;
                 const tsEndStr = filterEndDateInput.value || maxDateKey;
                 const tsDates = [];
                 if (tsStartStr && tsEndStr) {
                     const cur = parseDateKey(tsStartStr);
                     const endD = parseDateKey(tsEndStr);
-                    while (cur <= endD && tsDates.length < 31) {
-                        tsDates.push(new Date(cur.getTime()));
-                        cur.setUTCDate(cur.getUTCDate() + 1);
+                    if (!isNaN(cur.getTime()) && !isNaN(endD.getTime()) && cur <= endD) {
+                        const diffDays = Math.floor((endD - cur) / 86400000) + 1;
+                        if (diffDays > 31) {
+                            cur.setUTCDate(endD.getUTCDate() - 30);
+                        }
+                        while (cur <= endD && tsDates.length < 31) {
+                            tsDates.push(new Date(cur.getTime()));
+                            cur.setUTCDate(cur.getUTCDate() + 1);
+                        }
                     }
                 }
                 const tsLastCol = 7 + tsDates.length;
@@ -2293,7 +3522,6 @@
                 wsTs.getCell(3, 1).font = { name: 'Calibri', size: 12, bold: true };
                 wsTs.getCell(3, 1).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                // Metadata rows (Rows 6-9)
                 const tsMetaLeft = [
                     ['Client Site', cfg.clientSite],
                     ['Work Unit', cfg.workUnit],
@@ -2329,7 +3557,6 @@
                     wsTs.getCell(r, tsRightLabelCol + 6).border = { bottom: { style: 'thin', color: { argb: 'FF000000' } } };
                 });
 
-                // Timesheet Matrix Header (Row 11)
                 const tsHeaderRow = 11;
                 wsTs.getRow(tsHeaderRow).height = 20;
                 wsTs.mergeCells(tsHeaderRow, 1, tsHeaderRow, 7);
@@ -2350,8 +3577,9 @@
                     cell.border = thinBorder;
                 });
 
-                // Timesheet Matrix Rows (Rows 12-19)
                 const activeDateSet = new Set(groupedData.map(g => g.dateKey));
+                const leaveInfoExcel = getLeaveTotalsInRange(tsDates);
+                const leaveMapExcel = leaveInfoExcel.map;
                 const tsCodes = [
                     ['WH', '- Work Hours'],
                     ['OT', '- Over Time'],
@@ -2365,7 +3593,11 @@
                 let tsTotalHours = 0;
                 let tsTotalDays = 0;
                 tsDates.forEach(d => {
-                    if (activeDateSet.has(toDateKey(d))) {
+                    const key = toDateKey(d);
+                    const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                    const lv = leaveMapExcel.get(key);
+                    const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                    if (!isWk && !isBlocked && activeDateSet.has(key)) {
                         tsTotalHours += 8;
                         tsTotalDays += 1;
                     }
@@ -2390,7 +3622,11 @@
                         const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
                         const key = toDateKey(d);
                         const cell = wsTs.getCell(r, col);
-                        if (pair[0] === 'WH' && activeDateSet.has(key)) cell.value = 8;
+                        const lv = leaveMapExcel.get(key);
+                        const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                        if (pair[0] === 'WH' && !isWk && !isBlocked && activeDateSet.has(key)) cell.value = 8;
+                        if (pair[0] === 'OT' && ot.byDateHours.has(key)) cell.value = ot.byDateHours.get(key);
+                        if (lv && lv.code === pair[0] && (pair[0] === 'H' || !isWk)) cell.value = pair[0];
                         if (pair[0] === 'W' && isWk) cell.value = 'W';
                         cell.font = fontBase;
                         if (isWk) cell.fill = fillWeekend;
@@ -2399,7 +3635,6 @@
                     });
                 });
 
-                // Total Row (Row 20)
                 const tsTotRow = 20;
                 wsTs.getRow(tsTotRow).height = 18;
                 wsTs.mergeCells(tsTotRow, 1, tsTotRow, 7);
@@ -2412,21 +3647,23 @@
                     const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
                     const key = toDateKey(d);
                     const cell = wsTs.getCell(tsTotRow, col);
-                    if (!isWk && activeDateSet.has(key)) cell.value = 8;
+                    const lv = leaveMapExcel.get(key);
+                    const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                    const wh = (!isWk && !isBlocked && activeDateSet.has(key)) ? 8 : 0;
+                    const otH = ot.byDateHours.get(key) || 0;
+                    if (wh + otH > 0) cell.value = wh + otH;
                     cell.font = fontBold;
                     cell.fill = fillLightBlue;
                     cell.alignment = { horizontal: 'center', vertical: 'middle' };
                     cell.border = thinBorder;
                 });
 
-                // Note below table
                 wsTs.mergeCells(21, 1, 21, tsLastCol);
                 wsTs.getCell(21, 1).value = 'Please write the corresponding alphabets (AL for Annual Leave, S for Sick Leave, C for Comp Off, etc) against the appropriate date.';
                 wsTs.getCell(21, 1).font = { name: 'Calibri', size: 9, italic: true };
                 wsTs.getCell(21, 1).alignment = { horizontal: 'center', vertical: 'middle' };
                 wsTs.getCell(21, 1).border = { bottom: { style: 'medium', color: { argb: 'FF000000' } } };
 
-                // RECAP Table (Rows 23-31)
                 const rcStart = 23;
                 wsTs.mergeCells(rcStart, 1, rcStart, 7);
                 wsTs.getCell(rcStart, 1).value = 'RECAP';
@@ -2438,22 +3675,20 @@
                 wsTs.getCell(rcStart, 8).font = fontBold;
                 wsTs.getCell(rcStart, 8).fill = fillHeader;
                 wsTs.getCell(rcStart, 8).alignment = { horizontal: 'center' };
-                applyRowBorder(wsTs, rcStart, 8, 9, thinBorder);
-                wsTs.mergeCells(rcStart, 10, rcStart, 11);
-                wsTs.getCell(rcStart, 10).value = 'Days';
-                wsTs.getCell(rcStart, 10).font = fontBold;
-                wsTs.getCell(rcStart, 10).fill = fillHeader;
-                wsTs.getCell(rcStart, 10).alignment = { horizontal: 'center' };
-                applyRowBorder(wsTs, rcStart, 10, 11, thinBorder);
+                const hEx = leaveInfoExcel.stats.H || { hours: 0, days: 0 };
+                const alEx = leaveInfoExcel.stats.AL || { hours: 0, days: 0 };
+                const sEx = leaveInfoExcel.stats.S || { hours: 0, days: 0 };
+                const uEx = leaveInfoExcel.stats.U || { hours: 0, days: 0 };
+                const cEx = leaveInfoExcel.stats.C || { hours: 0, days: 0 };
 
                 const recapItems = [
                     ['WH', '- Work Hours', tsTotalHours, tsTotalDays],
-                    ['OT', '- Over Time', 0, 0],
-                    ['H', '- Holidays', '', 0],
-                    ['AL', '- Annual Leave', '', 0],
-                    ['S', '- Sick Leave', '', 0],
-                    ['U', '- Unpaid Leave', '', 0],
-                    ['C', '- Comp. Off', '', 0]
+                    ['OT', '- Over Time', ot.totalHours, ot.totalDays],
+                    ['H', '- Holidays', hEx.hours || '', hEx.days],
+                    ['AL', '- Annual Leave', alEx.hours || '', alEx.days],
+                    ['S', '- Sick Leave', sEx.hours || '', sEx.days],
+                    ['U', '- Unpaid Leave', uEx.hours || '', uEx.days],
+                    ['C', '- Comp. Off', cEx.hours || '', cEx.days]
                 ];
                 recapItems.forEach((it, idx) => {
                     const r = rcStart + 1 + idx;
@@ -2481,19 +3716,18 @@
                 wsTs.getCell(rcTotRow, 1).fill = fillLightBlue;
                 applyRowBorder(wsTs, rcTotRow, 1, 7, thinBorder);
                 wsTs.mergeCells(rcTotRow, 8, rcTotRow, 9);
-                wsTs.getCell(rcTotRow, 8).value = tsTotalHours;
+                wsTs.getCell(rcTotRow, 8).value = tsTotalHours + ot.totalHours;
                 wsTs.getCell(rcTotRow, 8).font = fontBold;
                 wsTs.getCell(rcTotRow, 8).fill = fillLightBlue;
                 wsTs.getCell(rcTotRow, 8).alignment = { horizontal: 'center' };
                 applyRowBorder(wsTs, rcTotRow, 8, 9, thinBorder);
                 wsTs.mergeCells(rcTotRow, 10, rcTotRow, 11);
-                wsTs.getCell(rcTotRow, 10).value = tsTotalDays;
+                wsTs.getCell(rcTotRow, 10).value = Number((tsTotalDays + ot.totalDays).toFixed(2));
                 wsTs.getCell(rcTotRow, 10).font = fontBold;
                 wsTs.getCell(rcTotRow, 10).fill = fillLightBlue;
                 wsTs.getCell(rcTotRow, 10).alignment = { horizontal: 'center' };
                 applyRowBorder(wsTs, rcTotRow, 10, 11, thinBorder);
 
-                // Signature Block & Stamp Box on Right
                 const sigColStart = 13;
                 const stampStart = Math.max(sigColStart + 18, tsLastCol - 5);
                 wsTs.mergeCells(rcStart, sigColStart, rcStart, stampStart - 2);
@@ -2526,7 +3760,6 @@
                     wsTs.getCell(rcStart + 7, sc).alignment = { horizontal: 'center' };
                 });
 
-                // Empty Stamp / Keterangan Box (draw all 4 outer borders cleanly without merge conflict)
                 const thinBlackSide = { style: 'thin', color: { argb: 'FF000000' } };
                 for (let rr = rcStart; rr <= rcTotRow; rr++) {
                     for (let cc = stampStart; cc <= tsLastCol; cc++) {
@@ -2541,9 +3774,7 @@
                     }
                 }
 
-                // =========================================================================
                 // SHEET 2: MANDAYS CONSUMPTION REPORT
-                // =========================================================================
                 const ws = workbook.addWorksheet('MANDAYS CONSUMPTION REPORT', {
                     views: [{ showGridLines: false }],
                     pageSetup: {
@@ -2556,12 +3787,10 @@
                     }
                 });
 
-                // 37 Columns (A..AK)
                 ws.columns = Array.from({ length: 37 }, (_, i) => ({
                     width: i === 0 ? 5 : (i <= 2 ? 6.5 : (i <= 18 ? 3.5 : 3.2))
                 }));
 
-                // Header rows tall enough so logos never clip
                 ws.getRow(1).height = 24;
                 ws.getRow(2).height = 28;
                 ws.getRow(3).height = 24;
@@ -2570,7 +3799,6 @@
                 ws.addImage(pegadaianImgId, { tl: { col: 0.2, row: 0.3 }, ext: { width: 155, height: 42 } });
                 ws.addImage(pojImgId, { tl: { col: 25, row: 0.3 }, ext: { width: 180, height: 36 } });
 
-                // Title & Company
                 ws.mergeCells('A2:AK2');
                 ws.getCell('A2').value = 'MANDAYS CONSUMPTION REPORT';
                 ws.getCell('A2').font = { name: 'Calibri', size: 14, bold: true };
@@ -2581,7 +3809,6 @@
                 ws.getCell('A3').font = { name: 'Calibri', size: 12, bold: true };
                 ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
-                // Metadata rows (Rows 6-9)
                 tsMetaLeft.forEach((pair, idx) => {
                     const r = 6 + idx;
                     ws.getRow(r).height = 16;
@@ -2604,7 +3831,6 @@
                     ws.getCell(r, 26).border = { bottom: { style: 'thin', color: { argb: 'FF000000' } } };
                 });
 
-                // Section A: Regular
                 ws.getCell(11, 1).value = 'A. Regular';
                 ws.getCell(11, 1).font = fontBold;
 
@@ -2629,58 +3855,57 @@
                     applyRowBorder(ws, mdHdrRow, sc, ec, thinBorder);
                 });
 
-                // Data rows
-                let curRow = 13;
                 const dateFmt = excelDateFormatSelect.value;
+                let curRow = mdHdrRow + 1;
                 groupedData.forEach((group, gIdx) => {
-                    const startR = curRow;
-                    const formattedDate = formatDateDisplay(group.dateObj, dateFmt);
+                    const startRegRow = curRow;
                     group.items.forEach((item) => {
-                        const r = curRow;
-                        ws.mergeCells(r, 4, r, 18);
-                        ws.getCell(r, 4).value = item.summary;
-                        ws.getCell(r, 4).font = fontBase;
-                        ws.getCell(r, 4).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
-                        applyRowBorder(ws, r, 4, 18, thinBorder);
+                        const rowHeight = estimateRowHeight(item.summary, 66, 15.5);
+                        ws.getRow(curRow).height = rowHeight;
+                        ws.mergeCells(curRow, 4, curRow, 18);
+                        ws.getCell(curRow, 4).value = item.summary || '';
+                        ws.getCell(curRow, 4).font = fontBase;
+                        ws.getCell(curRow, 4).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
 
                         const url = buildJiraUrl(item.issueKey);
-                        ws.mergeCells(r, 22, r, 29);
-                        const linkCell = ws.getCell(r, 22);
-                        linkCell.value = url ? { text: url, hyperlink: url } : item.issueKey;
-                        linkCell.font = url ? { name: 'Calibri', size: 9, color: { argb: 'FF1D4ED8' }, underline: true } : { name: 'Calibri', size: 9 };
+                        ws.mergeCells(curRow, 22, curRow, 29);
+                        const linkCell = ws.getCell(curRow, 22);
+                        if (url && /^https?:\/\//i.test(url)) {
+                            linkCell.value = { text: url, hyperlink: url };
+                            linkCell.font = { name: 'Calibri', size: 9, color: { argb: 'FF0563C1' }, underline: true };
+                        } else {
+                            linkCell.value = item.issueKey || '';
+                            linkCell.font = { name: 'Calibri', size: 9 };
+                        }
                         linkCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-                        applyRowBorder(ws, r, 22, 29, thinBorder);
 
-                        ws.mergeCells(r, 30, r, 33);
-                        applyRowBorder(ws, r, 30, 33, thinBorder);
-                        ws.mergeCells(r, 34, r, 37);
-                        applyRowBorder(ws, r, 34, 37, thinBorder);
-
-                        ws.getRow(r).height = estimateRowHeight(item.summary, 66, 15.5);
+                        ws.mergeCells(curRow, 30, curRow, 33);
+                        ws.getCell(curRow, 30).value = item.ref || '';
+                        ws.mergeCells(curRow, 34, curRow, 37);
                         curRow++;
                     });
-                    const endR = curRow - 1;
-                    if (endR > startR) {
-                        ws.mergeCells(startR, 1, endR, 1);
-                        ws.mergeCells(startR, 2, endR, 3);
-                        ws.mergeCells(startR, 19, endR, 21);
+                    const endRegRow = curRow - 1;
+                    if (endRegRow > startRegRow) {
+                        ws.mergeCells(startRegRow, 1, endRegRow, 1);
+                        ws.mergeCells(startRegRow, 2, endRegRow, 3);
+                        ws.mergeCells(startRegRow, 19, endRegRow, 21);
                     } else {
-                        ws.mergeCells(startR, 2, startR, 3);
-                        ws.mergeCells(startR, 19, startR, 21);
+                        ws.mergeCells(startRegRow, 2, startRegRow, 3);
+                        ws.mergeCells(startRegRow, 19, startRegRow, 21);
                     }
-                    ws.getCell(startR, 1).value = gIdx + 1;
-                    ws.getCell(startR, 1).font = fontBold;
-                    ws.getCell(startR, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+                    ws.getCell(startRegRow, 1).value = gIdx + 1;
+                    ws.getCell(startRegRow, 1).font = fontBold;
+                    ws.getCell(startRegRow, 1).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    ws.getCell(startR, 2).value = formattedDate;
-                    ws.getCell(startR, 2).font = fontBase;
-                    ws.getCell(startR, 2).alignment = { horizontal: 'center', vertical: 'middle' };
+                    ws.getCell(startRegRow, 2).value = formatDateDisplay(group.dateObj, dateFmt);
+                    ws.getCell(startRegRow, 2).font = fontBase;
+                    ws.getCell(startRegRow, 2).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    ws.getCell(startR, 19).value = 1;
-                    ws.getCell(startR, 19).font = fontBold;
-                    ws.getCell(startR, 19).alignment = { horizontal: 'center', vertical: 'middle' };
+                    ws.getCell(startRegRow, 19).value = 1;
+                    ws.getCell(startRegRow, 19).font = fontBold;
+                    ws.getCell(startRegRow, 19).alignment = { horizontal: 'center', vertical: 'middle' };
 
-                    for (let rr = startR; rr <= endR; rr++) {
+                    for (let rr = startRegRow; rr <= endRegRow; rr++) {
                         ws.getCell(rr, 1).border = thinBorder;
                         applyRowBorder(ws, rr, 2, 3, thinBorder);
                         applyRowBorder(ws, rr, 4, 18, thinBorder);
@@ -2691,7 +3916,6 @@
                     }
                 });
 
-                // Total Mandays Reguler
                 const totalMd = groupedData.length;
                 const totalHr = totalMd * 8;
                 ws.mergeCells(curRow, 1, curRow, 18);
@@ -2711,7 +3935,6 @@
                 applyRowBorder(ws, curRow, 22, 37, thinBorder);
                 curRow += 2;
 
-                // Section B: Overtime
                 ws.getCell(curRow, 1).value = 'B. Overtime';
                 ws.getCell(curRow, 1).font = fontBold;
                 curRow++;
@@ -2735,20 +3958,78 @@
                     applyRowBorder(ws, curRow, sc, ec, thinBorder);
                 });
                 curRow++;
-                for (let i = 1; i <= 3; i++) {
-                    ws.getRow(curRow).height = 18;
-                    ws.getCell(curRow, 1).value = i;
-                    ws.getCell(curRow, 1).alignment = { horizontal: 'center', vertical: 'middle' };
-                    ws.getCell(curRow, 1).border = thinBorder;
-                    ws.mergeCells(curRow, 2, curRow, 3); applyRowBorder(ws, curRow, 2, 3, thinBorder);
-                    ws.mergeCells(curRow, 4, curRow, 18); applyRowBorder(ws, curRow, 4, 18, thinBorder);
-                    ws.mergeCells(curRow, 19, curRow, 21); applyRowBorder(ws, curRow, 19, 21, thinBorder);
-                    ws.mergeCells(curRow, 22, curRow, 29); applyRowBorder(ws, curRow, 22, 29, thinBorder);
-                    ws.mergeCells(curRow, 30, curRow, 33); applyRowBorder(ws, curRow, 30, 33, thinBorder);
-                    ws.mergeCells(curRow, 34, curRow, 37); applyRowBorder(ws, curRow, 34, 37, thinBorder);
-                    curRow++;
-                }
-                ['Total Hours Overtime', 'Total Days Overtime'].forEach(lbl => {
+
+                const otExcelGroups = [];
+                const otExcelMap = new Map();
+                ot.valid.forEach(entry => {
+                    if (!otExcelMap.has(entry.dateKey)) {
+                        const grp = { dateKey: entry.dateKey, hours: ot.byDateHours.get(entry.dateKey) ?? entry.hours, items: [] };
+                        otExcelMap.set(entry.dateKey, grp);
+                        otExcelGroups.push(grp);
+                    }
+                    otExcelMap.get(entry.dateKey).items.push(entry);
+                });
+
+                const otExcelRows = otExcelGroups.length > 0
+                    ? otExcelGroups
+                    : [
+                        { dateKey: '', hours: '', items: [{}] },
+                        { dateKey: '', hours: '', items: [{}] },
+                        { dateKey: '', hours: '', items: [{}] }
+                    ];
+
+                otExcelRows.forEach((grp, i) => {
+                    const startOtRow = curRow;
+                    grp.items.forEach((entry) => {
+                        ws.getRow(curRow).height = 18;
+                        ws.mergeCells(curRow, 4, curRow, 18);
+                        ws.getCell(curRow, 4).value = entry.description || '';
+                        ws.getCell(curRow, 4).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+                        applyRowBorder(ws, curRow, 4, 18, thinBorder);
+
+                        ws.mergeCells(curRow, 22, curRow, 29);
+                        ws.getCell(curRow, 22).value = entry.jira ? (buildJiraUrl(entry.jira) || entry.jira) : '';
+                        ws.getCell(curRow, 22).alignment = { horizontal: 'center', vertical: 'middle' };
+                        applyRowBorder(ws, curRow, 22, 29, thinBorder);
+
+                        ws.mergeCells(curRow, 30, curRow, 33); applyRowBorder(ws, curRow, 30, 33, thinBorder);
+                        ws.mergeCells(curRow, 34, curRow, 37);
+                        ws.getCell(curRow, 34).value = entry.ref || '';
+                        applyRowBorder(ws, curRow, 34, 37, thinBorder);
+                        curRow++;
+                    });
+                    const endOtRow = curRow - 1;
+                    if (endOtRow > startOtRow) {
+                        ws.mergeCells(startOtRow, 1, endOtRow, 1);
+                        ws.mergeCells(startOtRow, 2, endOtRow, 3);
+                        ws.mergeCells(startOtRow, 19, endOtRow, 21);
+                    } else {
+                        ws.mergeCells(startOtRow, 2, startOtRow, 3);
+                        ws.mergeCells(startOtRow, 19, startOtRow, 21);
+                    }
+                    ws.getCell(startOtRow, 1).value = i + 1;
+                    ws.getCell(startOtRow, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+                    ws.getCell(startOtRow, 2).value = grp.dateKey ? formatDateDisplay(parseDateKey(grp.dateKey), dateFmt) : '';
+                    ws.getCell(startOtRow, 2).alignment = { horizontal: 'center', vertical: 'middle' };
+                    ws.getCell(startOtRow, 19).value = grp.hours !== '' ? grp.hours : '';
+                    ws.getCell(startOtRow, 19).font = fontBold;
+                    ws.getCell(startOtRow, 19).alignment = { horizontal: 'center', vertical: 'middle' };
+
+                    for (let rr = startOtRow; rr <= endOtRow; rr++) {
+                        ws.getCell(rr, 1).border = thinBorder;
+                        applyRowBorder(ws, rr, 2, 3, thinBorder);
+                        applyRowBorder(ws, rr, 4, 18, thinBorder);
+                        applyRowBorder(ws, rr, 19, 21, thinBorder);
+                        applyRowBorder(ws, rr, 22, 29, thinBorder);
+                        applyRowBorder(ws, rr, 30, 33, thinBorder);
+                        applyRowBorder(ws, rr, 34, 37, thinBorder);
+                    }
+                });
+
+                [
+                    ['Total Hours Overtime', ot.totalHours],
+                    ['Total Days Overtime', ot.totalDays]
+                ].forEach(([lbl, val]) => {
                     ws.mergeCells(curRow, 1, curRow, 18);
                     ws.getCell(curRow, 1).value = lbl;
                     ws.getCell(curRow, 1).font = fontBold;
@@ -2756,7 +4037,7 @@
                     ws.getCell(curRow, 1).alignment = { horizontal: 'right', vertical: 'middle' };
                     applyRowBorder(ws, curRow, 1, 18, thinBorder);
                     ws.mergeCells(curRow, 19, curRow, 21);
-                    ws.getCell(curRow, 19).value = 0;
+                    ws.getCell(curRow, 19).value = val;
                     ws.getCell(curRow, 19).font = fontBold;
                     ws.getCell(curRow, 19).fill = fillLightBlue;
                     ws.getCell(curRow, 19).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -2768,7 +4049,6 @@
                 });
                 curRow++;
 
-                // RECAP & Signature & Stamp Box
                 const mdRcStart = curRow;
                 ws.mergeCells(mdRcStart, 1, mdRcStart, 6);
                 ws.getCell(mdRcStart, 1).value = 'RECAP';
@@ -2790,8 +4070,8 @@
 
                 [
                     ['REG - Work Hours', totalHr, totalMd, false],
-                    ['OT - Over Time', 0, 0, false],
-                    ['TOTAL', totalHr, totalMd, true]
+                    ['OT - Over Time', ot.totalHours, ot.totalDays, false],
+                    ['TOTAL', totalHr + ot.totalHours, Number((totalMd + ot.totalDays).toFixed(2)), true]
                 ].forEach(([lbl, h, d, isTot], i) => {
                     const rr = mdRcStart + 1 + i;
                     ws.mergeCells(rr, 1, rr, 6);
@@ -2840,7 +4120,6 @@
                     ws.getCell(mdRcStart + 7, sc).alignment = { horizontal: 'center' };
                 });
 
-                // Empty Stamp / Keterangan Box next to Dept. Head (draw all 4 outer borders cleanly)
                 const mdStampEnd = mdRcStart + 7;
                 for (let rr = mdRcStart; rr <= mdStampEnd; rr++) {
                     for (let cc = 32; cc <= 37; cc++) {
@@ -2855,7 +4134,6 @@
                     }
                 }
 
-                // Generate and download the Excel file
                 const buffer = await workbook.xlsx.writeBuffer();
                 const blob = new Blob([buffer], {
                     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -2880,7 +4158,6 @@
             }
         });
 
-        // Re-render previews live when header configuration inputs change
         [
             'companyName', 'clientSite', 'workUnit', 'deptHeadName',
             'supervisor', 'squad', 'employeeName', 'employeeNo',
