@@ -546,7 +546,7 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                             </svg>
-                            + Task Jira
+                            Task Jira
                         </button>
                         <button id="openLeaveModalBtn" type="button" class="inline-flex items-center justify-center gap-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold text-sm px-3.5 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -3675,6 +3675,13 @@
                 wsTs.getCell(rcStart, 8).font = fontBold;
                 wsTs.getCell(rcStart, 8).fill = fillHeader;
                 wsTs.getCell(rcStart, 8).alignment = { horizontal: 'center' };
+                applyRowBorder(wsTs, rcStart, 8, 9, thinBorder);
+                wsTs.mergeCells(rcStart, 10, rcStart, 11);
+                wsTs.getCell(rcStart, 10).value = 'Days';
+                wsTs.getCell(rcStart, 10).font = fontBold;
+                wsTs.getCell(rcStart, 10).fill = fillHeader;
+                wsTs.getCell(rcStart, 10).alignment = { horizontal: 'center' };
+                applyRowBorder(wsTs, rcStart, 10, 11, thinBorder);
                 const hEx = leaveInfoExcel.stats.H || { hours: 0, days: 0 };
                 const alEx = leaveInfoExcel.stats.AL || { hours: 0, days: 0 };
                 const sEx = leaveInfoExcel.stats.S || { hours: 0, days: 0 };
