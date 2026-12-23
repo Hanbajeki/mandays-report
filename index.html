@@ -2731,6 +2731,12 @@
                     ? `TIMESHEET_${empNameSafe}.pdf`
                     : `MANDAYS_REPORT_${empNameSafe}.pdf`;
 
+                // Fallback aman jika html2pdf menghasilkan halaman kosong di iframe/preview
+                const runPrintFallback = () => {
+                    showToast('Membuka dialog cetak PDF browser (pilih "Save as PDF")...', 'success');
+                    setTimeout(() => window.print(), 150);
+                };
+
                 if (!isTimesheetActive && window.jspdf && typeof window.jspdf.jsPDF === 'function') {
                     const origHtml = downloadPdfBtn.innerHTML;
                     try {
@@ -2952,31 +2958,70 @@
                             }
                             otPdfMap.get(entry.dateKey).items.push(entry);
                         });
-                        otPdfGroups.forEach((grp, gIdx) => {
-                            const span = grp.items.length;
-                            const dateDisp = grp.dateKey ? formatDateDisplay(parseDateKey(grp.dateKey), dateFmt) : '';
-                            grp.items.forEach((entry, iIdx) => {
-                                const jiraUrl = entry.jira ? buildJiraUrl(entry.jira) : '';
-                                const hasLink = jiraUrl && /^https?:\/\//i.test(jiraUrl);
-                                const row = [];
-                                if (iIdx === 0) {
-                                    row.push({ content: String(gIdx + 1), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
-                                    row.push({ content: dateDisp, rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
-                                }
-                                row.push({ content: entry.description || '', styles: { halign: 'left', valign: 'middle' } });
-                                if (iIdx === 0) {
-                                    row.push({ content: String(grp.hours), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
-                                }
-                                row.push({ content: entry.jira || '', jiraUrl: hasLink ? jiraUrl : '', styles: { halign: 'center', valign: 'middle', fontSize: 6.5 } });
-                                row.push({ content: '', styles: { halign: 'center' } });
-                                row.push({ content: entry.ref || '', styles: { halign: 'center', valign: 'middle' } });
-                                otRows.push(row);
-                            });
-                        });
 
-                        const recapStartY = noteY + 5.5;
+                        if (otPdfGroups.length === 0) {
+                            otRows.push([
+                                { content: '1', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'left' } },
+                                { content: '', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } },
+                                { content: '', styles: { halign: 'center' } }
+                            ]);
+                        } else {
+                            otPdfGroups.forEach((grp, gIdx) => {
+                                const span = grp.items.length;
+                                const dateDisp = grp.dateKey ? formatDateDisplay(parseDateKey(grp.dateKey), dateFmt) : '';
+                                grp.items.forEach((entry, iIdx) => {
+                                    const jiraUrl = entry.jira ? buildJiraUrl(entry.jira) : '';
+                                    const hasLink = jiraUrl && /^https?:\/\//i.test(jiraUrl);
+                                    const row = [];
+                                    if (iIdx === 0) {
+                                        row.push({ content: String(gIdx + 1), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
+                                        row.push({ content: dateDisp, rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
+                                    }
+                                    row.push({ content: entry.description || '', styles: { halign: 'left', valign: 'middle' } });
+                                    if (iIdx === 0) {
+                                        row.push({ content: String(grp.hours), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
+                                    }
+                                    row.push({ content: entry.jira || '', jiraUrl: hasLink ? jiraUrl : '', styles: { halign: 'center', valign: 'middle', fontSize: 6.5 } });
+                                    row.push({ content: '', styles: { halign: 'center' } });
+                                    row.push({ content: entry.ref || '', styles: { halign: 'center', valign: 'middle' } });
+                                    otRows.push(row);
+                                });
+                            });
+                        }
+
+                        // Tambah baris Total Hours & Total Days Overtime
+                        otRows.push([
+                            { content: 'Total Hours Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: String(ot.totalHours), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
+                        ]);
+                        otRows.push([
+                            { content: 'Total Days Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: String(ot.totalDays), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                            { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
+                        ]);
+
+                        const otTitleY = noteY + 7.5;
+                        const pageHBeforeOt = doc.internal.pageSize.getHeight();
+                        let otTableStartY = otTitleY + 2;
+                        if (otTitleY + 22 > pageHBeforeOt - 8) {
+                            doc.addPage();
+                            doc.setFont('helvetica', 'bold');
+                            doc.setFontSize(8.5);
+                            doc.text('B. Overtime', marginX, 12);
+                            otTableStartY = 14;
+                        } else {
+                            doc.setFont('helvetica', 'bold');
+                            doc.setFontSize(8.5);
+                            doc.text('B. Overtime', marginX, otTitleY);
+                        }
+
                         doc.autoTable({
-                            startY: nextY + 6,
+                            startY: otTableStartY,
                             margin: { left: marginX, right: marginX },
                             theme: 'grid',
                             head: [[
@@ -3033,11 +3078,54 @@
                             }
                         });
 
+                        // Hitung ulang posisi Sign Off setelah tabel B. Overtime selesai agar tidak bertumpuk
+                        let signY = doc.lastAutoTable.finalY + 6;
+                        const pageH = doc.internal.pageSize.getHeight();
+                        if (signY + 52 > pageH - 8) {
+                            doc.addPage();
+                            signY = 14;
+                        }
+
+                        // Tabel RECAP di sebelah kiri Sign Off
+                        doc.autoTable({
+                            startY: signY,
+                            margin: { left: marginX },
+                            tableWidth: 68,
+                            theme: 'grid',
+                            head: [['RECAP', 'Hours', 'Days']],
+                            body: [
+                                ['REG - Work Hours', String(totalHr), String(totalMd)],
+                                ['OT - Over Time', String(ot.totalHours), String(ot.totalDays)],
+                                [{ content: 'TOTAL', styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                 { content: String(grandHr), styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                 { content: String(grandMd), styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } }]
+                            ],
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.8,
+                                cellPadding: 1.5,
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0]
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center'
+                            },
+                            columnStyles: {
+                                0: { cellWidth: 38, halign: 'left' },
+                                1: { cellWidth: 15, halign: 'center' },
+                                2: { cellWidth: 15, halign: 'center' }
+                            }
+                        });
+
                         const sx = 86;
                         doc.setFontSize(7.2);
                         doc.setFont('helvetica', 'bold');
-                        doc.text('I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD', sx, recapStartY + 2);
-                        doc.text(`FROM ${cfg.monthFrom} TO ${cfg.monthTo}`, sx, recapStartY + 6.2);
+                        doc.text('I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD', sx, signY + 3);
+                        doc.text(`FROM ${cfg.monthFrom} TO ${cfg.monthTo}`, sx, signY + 7.2);
 
                         const sigColW = 54;
                         const sLabels = ['Employee', 'Supervisor', 'Departemen Head'];
@@ -3046,23 +3134,23 @@
                         sLabels.forEach((lbl, i) => {
                             const cx = sx + i * sigColW + sigColW / 2;
                             doc.setFont('helvetica', 'bold');
-                            doc.text(lbl, cx, recapStartY + 13, { align: 'center' });
-                            doc.line(sx + i * sigColW, recapStartY + 32, sx + (i + 1) * sigColW, recapStartY + 32);
+                            doc.text(lbl, cx, signY + 14, { align: 'center' });
+                            doc.line(sx + i * sigColW, signY + 33, sx + (i + 1) * sigColW, signY + 33);
                             if (i < 2) {
-                                doc.line(sx + (i + 1) * sigColW, recapStartY + 28, sx + (i + 1) * sigColW, recapStartY + 32);
+                                doc.line(sx + (i + 1) * sigColW, signY + 29, sx + (i + 1) * sigColW, signY + 33);
                             }
-                            doc.text(sNames[i], cx, recapStartY + 36.5, { align: 'center' });
+                            doc.text(sNames[i], cx, signY + 37.5, { align: 'center' });
                             doc.setFont('helvetica', 'normal');
                             doc.setFontSize(6.6);
-                            doc.text(cfg.signDate, cx, recapStartY + 40.5, { align: 'center' });
+                            doc.text(cfg.signDate, cx, signY + 41.5, { align: 'center' });
                             doc.setFontSize(7.2);
                         });
 
                         const stampW = 42;
                         const stampH = 44;
-                        doc.rect(pageW - marginX - stampW, recapStartY, stampW, stampH);
+                        doc.rect(pageW - marginX - stampW, signY, stampW, stampH);
 
-                        const footY = Math.max(doc.lastAutoTable.finalY + 5, recapStartY + stampH + 4);
+                        const footY = Math.max(doc.lastAutoTable.finalY + 5, signY + stampH + 5);
                         doc.setFont('helvetica', 'italic');
                         doc.setFontSize(6.8);
                         doc.text('Please Email This Form Duly Signed To:', marginX, footY);
@@ -3079,6 +3167,320 @@
                         downloadPdfBtn.disabled = false;
                         downloadPdfBtn.innerHTML = origHtml;
                     }
+                } else if (isTimesheetActive && window.jspdf && typeof window.jspdf.jsPDF === 'function') {
+                    // Render Timesheet PDF langsung dengan jsPDF + autoTable (tajam, vektor, anti-blank)
+                    const origHtml = downloadPdfBtn.innerHTML;
+                    try {
+                        downloadPdfBtn.disabled = true;
+                        downloadPdfBtn.textContent = 'Membuat PDF...';
+
+                        const { jsPDF } = window.jspdf;
+                        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+                        const pageW = doc.internal.pageSize.getWidth();
+                        const marginX = 10;
+
+                        const cfg = {
+                            companyName: document.getElementById('companyName').value.trim(),
+                            clientSite: document.getElementById('clientSite').value.trim(),
+                            workUnit: document.getElementById('workUnit').value.trim(),
+                            deptHeadName: document.getElementById('deptHeadName').value.trim(),
+                            supervisor: document.getElementById('supervisor').value.trim(),
+                            squad: document.getElementById('squad').value.trim(),
+                            employeeName: document.getElementById('employeeName').value.trim(),
+                            employeeNo: document.getElementById('employeeNo').value.trim(),
+                            monthFrom: document.getElementById('monthFrom').value.trim().toUpperCase(),
+                            monthTo: document.getElementById('monthTo').value.trim().toUpperCase(),
+                            signDate: document.getElementById('signDate').value.trim()
+                        };
+
+                        // Logo kiri & kanan
+                        const leftLogo = customLogoLeftBase64 || createPegadaianLogoBase64();
+                        const rightLogo = customLogoRightBase64 || createPojLogoBase64();
+                        const leftExt = (customLogoLeftBase64 && customLogoLeftExt === 'jpeg') ? 'JPEG' : 'PNG';
+                        const rightExt = (customLogoRightBase64 && customLogoRightExt === 'jpeg') ? 'JPEG' : 'PNG';
+                        doc.addImage(leftLogo, leftExt, marginX, 7, 42, 10.5);
+                        doc.addImage(rightLogo, rightExt, pageW - marginX - 48, 7, 48, 9.6);
+
+                        // Judul
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(12);
+                        doc.text('REKAPITULASI PERHITUNGAN LEMBAR KERJA', pageW / 2, 12, { align: 'center' });
+                        doc.setFontSize(9.5);
+                        doc.text(cfg.companyName, pageW / 2, 17, { align: 'center' });
+
+                        // Metadata
+                        doc.setFontSize(7.5);
+                        const metaLeft = [
+                            ['Client Site', cfg.clientSite],
+                            ['Work Unit', cfg.workUnit],
+                            ['Dept. Head Name', cfg.deptHeadName],
+                            ['Supervisor', cfg.supervisor]
+                        ];
+                        const metaRight = [
+                            ['Squad', cfg.squad],
+                            ['Employee Name', cfg.employeeName],
+                            ['Employee Number', cfg.employeeNo],
+                            ['Month', `${cfg.monthFrom}        ${cfg.monthTo}`]
+                        ];
+                        let my = 24;
+                        doc.setDrawColor(0, 0, 0);
+                        doc.setLineWidth(0.2);
+                        for (let i = 0; i < 4; i++) {
+                            doc.setFont('helvetica', 'normal');
+                            doc.text(metaLeft[i][0], marginX, my);
+                            doc.text(':', marginX + 26, my);
+                            doc.text(metaLeft[i][1], marginX + 29, my);
+                            doc.line(marginX + 29, my + 0.8, 125, my + 0.8);
+
+                            const rx = 180;
+                            doc.text(metaRight[i][0], rx, my);
+                            doc.text(':', rx + 26, my);
+                            doc.setFont('helvetica', i === 3 ? 'bold' : 'normal');
+                            doc.text(metaRight[i][1], rx + 29, my);
+                            doc.line(rx + 29, my + 0.8, pageW - marginX, my + 0.8);
+                            my += 4.5;
+                        }
+
+                        // Rentang tanggal Timesheet
+                        const startStr = filterStartDateInput.value || minDateKey;
+                        const endStr = filterEndDateInput.value || maxDateKey;
+                        const otDateKeys = Array.from(ot.byDateHours.keys()).sort();
+                        let rangeStart = startStr;
+                        let rangeEnd = endStr;
+                        if (otDateKeys.length > 0) {
+                            if (!rangeStart || otDateKeys[0] < rangeStart) rangeStart = otDateKeys[0];
+                            if (!rangeEnd || otDateKeys[otDateKeys.length - 1] > rangeEnd) rangeEnd = otDateKeys[otDateKeys.length - 1];
+                        }
+                        const tsDates = [];
+                        if (rangeStart && rangeEnd) {
+                            const cur = parseDateKey(rangeStart);
+                            const endD = parseDateKey(rangeEnd);
+                            while (cur <= endD && tsDates.length < 35) {
+                                tsDates.push(new Date(cur.getTime()));
+                                cur.setUTCDate(cur.getUTCDate() + 1);
+                            }
+                        }
+
+                        const activeSet = new Set(groupedData.map(g => normalizeDateKey(g.dateKey)));
+                        const leaveInfo = getLeaveTotalsInRange(tsDates);
+                        const leaveMap = leaveInfo.map;
+
+                        // Header & body matriks Timesheet
+                        const tsHead = [['Date', '', ...tsDates.map(d => String(d.getUTCDate()))]];
+                        const codes = [
+                            ['WH', '- Work Hours'],
+                            ['OT', '- Over Time'],
+                            ['H', '- Holidays'],
+                            ['AL', '- Annual Leave'],
+                            ['S', '- Sick Leave'],
+                            ['U', '- Unpaid Leave'],
+                            ['C', '- Comp. Off'],
+                            ['W', '- Weekend']
+                        ];
+
+                        let totalHours = 0;
+                        let totalDays = 0;
+                        tsDates.forEach(d => {
+                            const key = toDateKey(d);
+                            const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                            const lv = leaveMap.get(key);
+                            const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                            if (!isWk && !isBlocked && activeSet.has(key)) {
+                                totalHours += 8;
+                                totalDays += 1;
+                            }
+                        });
+
+                        const tsBody = codes.map(([code, label]) => {
+                            const row = [
+                                { content: code, styles: { halign: 'center', fontStyle: 'bold' } },
+                                { content: label, styles: { halign: 'left' } }
+                            ];
+                            tsDates.forEach(d => {
+                                const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                                const key = toDateKey(d);
+                                const otVal = ot.byDateHours.get(key);
+                                const lv = leaveMap.get(key);
+                                const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+
+                                let val = '';
+                                let fillColor = isWk ? [241, 245, 249] : null;
+                                let textColor = [0, 0, 0];
+                                let fontStyle = 'normal';
+
+                                if (code === 'WH' && !isWk && !isBlocked && activeSet.has(key)) val = '8';
+                                if (code === 'OT' && typeof otVal === 'number' && otVal > 0) {
+                                    val = String(otVal);
+                                    fillColor = [254, 243, 199];
+                                    textColor = [146, 64, 14];
+                                    fontStyle = 'bold';
+                                }
+                                if (lv && lv.code === code && (code === 'H' || !isWk)) {
+                                    val = code;
+                                    fillColor = [255, 228, 230];
+                                    textColor = [190, 18, 60];
+                                    fontStyle = 'bold';
+                                }
+                                if (code === 'W' && isWk) val = 'W';
+
+                                const cell = { content: val, styles: { halign: 'center', textColor, fontStyle } };
+                                if (fillColor) cell.styles.fillColor = fillColor;
+                                row.push(cell);
+                            });
+                            return row;
+                        });
+
+                        const totalRow = [{ content: 'Total', colSpan: 2, styles: { halign: 'left', fontStyle: 'bold', fillColor: [217, 225, 242] } }];
+                        tsDates.forEach(d => {
+                            const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+                            const key = toDateKey(d);
+                            const lv = leaveMap.get(key);
+                            const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
+                            const wh = (!isWk && !isBlocked && activeSet.has(key)) ? 8 : 0;
+                            const otH = ot.byDateHours.get(key) || 0;
+                            const sum = wh + otH;
+                            totalRow.push({ content: sum > 0 ? String(sum) : '', styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } });
+                        });
+                        tsBody.push(totalRow);
+
+                        const availW = pageW - marginX * 2;
+                        const dayColW = tsDates.length > 0 ? (availW - 36) / tsDates.length : 7;
+                        const colStyles = { 0: { cellWidth: 9 }, 1: { cellWidth: 27 } };
+                        tsDates.forEach((_, idx) => { colStyles[idx + 2] = { cellWidth: dayColW }; });
+
+                        doc.autoTable({
+                            startY: my + 4,
+                            margin: { left: marginX, right: marginX },
+                            theme: 'grid',
+                            head: tsHead,
+                            body: tsBody,
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.5,
+                                cellPadding: 1.2,
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0],
+                                halign: 'center',
+                                valign: 'middle'
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center'
+                            },
+                            columnStyles: colStyles
+                        });
+
+                        let noteY = doc.lastAutoTable.finalY + 4;
+                        doc.setFont('helvetica', 'italic');
+                        doc.setFontSize(6.8);
+                        doc.text(
+                            'Please write the corresponding alphabets (AL for Annual Leave, S for Sick Leave, C for Comp Off, etc) against the appropriate date.',
+                            pageW / 2,
+                            noteY,
+                            { align: 'center' }
+                        );
+                        doc.setLineWidth(0.5);
+                        doc.line(marginX, noteY + 1.8, pageW - marginX, noteY + 1.8);
+
+                        // RECAP & Tanda Tangan
+                        const signY = noteY + 6;
+                        const hStat = leaveInfo.stats.H || { hours: 0, days: 0 };
+                        const alStat = leaveInfo.stats.AL || { hours: 0, days: 0 };
+                        const sStat = leaveInfo.stats.S || { hours: 0, days: 0 };
+                        const uStat = leaveInfo.stats.U || { hours: 0, days: 0 };
+                        const cStat = leaveInfo.stats.C || { hours: 0, days: 0 };
+                        const grandHours = totalHours + ot.totalHours;
+                        const grandDays = Number((totalDays + ot.totalDays).toFixed(2));
+
+                        doc.autoTable({
+                            startY: signY,
+                            margin: { left: marginX },
+                            tableWidth: 68,
+                            theme: 'grid',
+                            head: [['RECAP', 'HOURS', 'Days']],
+                            body: [
+                                ['WH - Work Hours', String(totalHours), String(totalDays)],
+                                ['OT - Over Time', String(ot.totalHours), String(ot.totalDays)],
+                                ['H - Holidays', hStat.hours ? String(hStat.hours) : '', String(hStat.days)],
+                                ['AL - Annual Leave', alStat.hours ? String(alStat.hours) : '', String(alStat.days)],
+                                ['S - Sick Leave', sStat.hours ? String(sStat.hours) : '', String(sStat.days)],
+                                ['U - Unpaid Leave', uStat.hours ? String(uStat.hours) : '', String(uStat.days)],
+                                ['C - Comp. Off', cStat.hours ? String(cStat.hours) : '', String(cStat.days)],
+                                [{ content: 'TOTAL', styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                 { content: String(grandHours), styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
+                                 { content: String(grandDays), styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } }]
+                            ],
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.5,
+                                cellPadding: 1.2,
+                                lineColor: [0, 0, 0],
+                                lineWidth: 0.18,
+                                textColor: [0, 0, 0]
+                            },
+                            headStyles: {
+                                fillColor: [217, 225, 242],
+                                textColor: [0, 0, 0],
+                                fontStyle: 'bold',
+                                halign: 'center'
+                            },
+                            columnStyles: {
+                                0: { cellWidth: 38, halign: 'left' },
+                                1: { cellWidth: 15, halign: 'center' },
+                                2: { cellWidth: 15, halign: 'center' }
+                            }
+                        });
+
+                        const sx = 86;
+                        doc.setFontSize(7.2);
+                        doc.setFont('helvetica', 'bold');
+                        doc.text('I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD', sx, signY + 3);
+                        doc.text(`FROM ${cfg.monthFrom} TO ${cfg.monthTo}`, sx, signY + 7.2);
+
+                        const sigColW = 54;
+                        const sLabels = ['Employee', 'Supervisor', 'Departemen Head'];
+                        const sNames = [cfg.employeeName, cfg.supervisor, cfg.deptHeadName];
+                        doc.setLineWidth(0.25);
+                        sLabels.forEach((lbl, i) => {
+                            const cx = sx + i * sigColW + sigColW / 2;
+                            doc.setFont('helvetica', 'bold');
+                            doc.text(lbl, cx, signY + 14, { align: 'center' });
+                            doc.line(sx + i * sigColW, signY + 33, sx + (i + 1) * sigColW, signY + 33);
+                            if (i < 2) {
+                                doc.line(sx + (i + 1) * sigColW, signY + 29, sx + (i + 1) * sigColW, signY + 33);
+                            }
+                            doc.text(sNames[i], cx, signY + 37.5, { align: 'center' });
+                            doc.setFont('helvetica', 'normal');
+                            doc.setFontSize(6.6);
+                            doc.text(cfg.signDate, cx, signY + 41.5, { align: 'center' });
+                            doc.setFontSize(7.2);
+                        });
+
+                        const stampW = 42;
+                        const stampH = 44;
+                        doc.rect(pageW - marginX - stampW, signY, stampW, stampH);
+
+                        const footY = Math.max(doc.lastAutoTable.finalY + 6, signY + stampH + 6);
+                        doc.setFont('helvetica', 'italic');
+                        doc.setFontSize(6.8);
+                        doc.text('Please Email This Form Duly Signed To:', marginX, footY);
+                        doc.text('Attn: The HR Departement', marginX, footY + 3.5);
+                        doc.text('**Leave application must be faxed with the timesheet!', pageW - marginX, footY + 1.5, { align: 'right' });
+
+                        doc.save(filename);
+                        showToast(`File PDF (${filename}) berhasil diunduh.`);
+                    } catch (err) {
+                        console.error(err);
+                        runPrintFallback();
+                    } finally {
+                        downloadPdfBtn.disabled = false;
+                        downloadPdfBtn.innerHTML = origHtml;
+                    }
+                } else {
+                    runPrintFallback();
                 }
             });
         }
