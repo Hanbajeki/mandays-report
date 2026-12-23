@@ -420,7 +420,7 @@
                     </div>
                     <div class="sm:col-span-2">
                         <label for="jiraUrlPrefix" class="block text-xs font-medium text-slate-600 mb-1">Jira Base URL Prefix (Opsional, untuk hyperlink aktif)</label>
-                        <input type="url" id="jiraUrlPrefix" placeholder="Contoh: https://jira-kantor.atlassian.net/browse/" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        <input type="url" id="jiraUrlPrefix" value="https://pegadaian.atlassian.net/browse/" placeholder="Contoh: https://pegadaian.atlassian.net/browse/" class="w-full text-sm px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                     </div>
                     <!-- Custom Logo Uploaders -->
                     <div class="sm:col-span-2 pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2007,11 +2007,17 @@
 
         function buildJiraUrl(issueKey) {
             if (!issueKey) return '';
-            const key = String(issueKey).trim();
+            let key = String(issueKey).trim();
+            if (!key) return '';
             if (/^https?:\/\//i.test(key)) return key;
+            // Jika ada beberapa key dipisahkan koma, ambil key pertama untuk URL
+            const firstKey = key.split(',')[0].trim();
             const prefix = (jiraUrlPrefixInput && jiraUrlPrefixInput.value) ? jiraUrlPrefixInput.value.trim() : '';
-            if (!prefix) return key;
-            return prefix.endsWith('/') ? `${prefix}${encodeURIComponent(key)}` : `${prefix}/${encodeURIComponent(key)}`;
+            if (!prefix) return '';
+            const normalizedPrefix = /^https?:\/\//i.test(prefix) ? prefix : `https://${prefix}`;
+            return normalizedPrefix.endsWith('/')
+                ? `${normalizedPrefix}${encodeURIComponent(firstKey)}`
+                : `${normalizedPrefix}/${encodeURIComponent(firstKey)}`;
         }
 
         function parseOvertimeFromRow(row, summary, issueKey, status, dateKey, dateObj) {
@@ -2286,7 +2292,11 @@
                     if (iIdx === 0) {
                         html += `<td rowspan="${span}" class="border border-slate-900 px-1.5 py-2 text-center align-middle font-bold">${grp.hours !== '' ? escapeHtml(grp.hours) : ''}</td>`;
                     }
-                    html += `<td class="border border-slate-900 px-1.5 py-2 text-center break-all align-middle">${escapeHtml(jiraText)}</td>`;
+                    const otUrl = entry.jira ? buildJiraUrl(entry.jira) : '';
+                    const otLinkHtml = (otUrl && /^https?:\/\//i.test(otUrl))
+                        ? `<a href="${escapeHtml(otUrl)}" target="_blank" rel="noopener" class="text-blue-700 underline break-all">${escapeHtml(entry.jira)}</a>`
+                        : escapeHtml(entry.jira || '');
+                    html += `<td class="border border-slate-900 px-1.5 py-2 text-center break-all align-middle">${otLinkHtml}</td>`;
                     html += `<td class="border border-slate-900 px-1.5 py-2 text-center align-middle"></td>`;
                     html += `<td class="border border-slate-900 px-1.5 py-2 text-center break-words align-middle">${escapeHtml(entry.ref || '')}</td>`;
                     html += `</tr>`;
@@ -2326,8 +2336,8 @@
                 const span = group.items.length;
                 group.items.forEach((item, iIdx) => {
                     const url = buildJiraUrl(item.issueKey);
-                    const linkHtml = url
-                        ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="text-blue-700 underline break-all">${escapeHtml(url)}</a>`
+                    const linkHtml = (url && /^https?:\/\//i.test(url))
+                        ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="text-blue-700 underline break-all">${escapeHtml(item.issueKey || url)}</a>`
                         : `<span class="break-all">${escapeHtml(item.issueKey || '')}</span>`;
                     const hasTask = Boolean(item.issueKey || (item.summary && item.summary !== '-'));
                     const actionHtml = hasTask
@@ -2801,7 +2811,9 @@
                             const formattedDate = formatDateDisplay(group.dateObj, dateFmt);
                             const span = group.items.length;
                             group.items.forEach((item, iIdx) => {
-                                const url = buildJiraUrl(item.issueKey) || item.issueKey || '';
+                                const url = buildJiraUrl(item.issueKey);
+                                const label = item.issueKey || url || '';
+                                const hasLink = url && /^https?:\/\//i.test(url);
                                 const row = [];
                                 if (iIdx === 0) {
                                     row.push({ content: String(gIdx + 1), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
@@ -2811,7 +2823,7 @@
                                 if (iIdx === 0) {
                                     row.push({ content: '1', rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
                                 }
-                                row.push({ content: url, styles: { halign: 'center', valign: 'middle', fontSize: 6.5 } });
+                                row.push({ content: label, jiraUrl: hasLink ? url : '', styles: { halign: 'center', valign: 'middle', fontSize: 6.5 } });
                                 row.push({ content: item.ref || '', styles: { halign: 'center' } });
                                 row.push({ content: '', styles: { halign: 'center' } });
                                 regBody.push(row);
@@ -2881,65 +2893,88 @@
                                 4: { cellWidth: 67 },
                                 5: { cellWidth: 28 },
                                 6: { cellWidth: 24 }
+                            },
+                            didDrawCell: (data) => {
+                                if (data.section === 'body' && data.column.index === 4) {
+                                    const linkUrl = String(data.cell.raw?.jiraUrl || '').trim();
+                                    if (linkUrl && /^https?:\/\//i.test(linkUrl)) {
+                                        doc.link(data.cell.x, data.cell.y, data.cell.width, data.cell.height, { url: linkUrl });
+                                    }
+                                }
+                            },
+                            didParseCell: (data) => {
+                                if (data.section === 'body' && data.column.index === 4) {
+                                    const linkUrl = String(data.cell.raw?.jiraUrl || '').trim();
+                                    if (linkUrl && /^https?:\/\//i.test(linkUrl)) {
+                                        data.cell.styles.textColor = [5, 99, 193];
+                                    }
+                                }
                             }
                         });
 
-                        const nextY = doc.lastAutoTable.finalY || (my + 20);
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(8.5);
-                        doc.text('B. Overtime', marginX, nextY + 4.5);
+                        let noteY = doc.lastAutoTable.finalY + 3.8;
+                        doc.setFont('helvetica', 'italic');
+                        doc.setFontSize(6.8);
+                        doc.text(
+                            'Please write the corresponding alphabets (AL for Annual Leave, S for Sick Leave, C for Comp Off, etc) against the appropriate date.',
+                            pageW / 2,
+                            noteY,
+                            { align: 'center' }
+                        );
+                        doc.setDrawColor(0, 0, 0);
+                        doc.setLineWidth(0.5);
+                        doc.line(marginX, noteY + 1.8, pageW - marginX, noteY + 1.8);
 
+                        const leaveInfo = getLeaveTotalsInRange([]);
+                        const totalHours = totalHr;
+                        const totalDays = totalMd;
+                        const hStat = leaveInfo.stats.H || { hours: 0, days: 0 };
+                        const alStat = leaveInfo.stats.AL || { hours: 0, days: 0 };
+                        const sStat = leaveInfo.stats.S || { hours: 0, days: 0 };
+                        const uStat = leaveInfo.stats.U || { hours: 0, days: 0 };
+                        const cStat = leaveInfo.stats.C || { hours: 0, days: 0 };
+                        const grandHours = totalHours + ot.totalHours;
+                        const grandDays = Number((totalDays + ot.totalDays).toFixed(2));
+
+                        const nextY = doc.lastAutoTable.finalY;
                         const otRows = [];
-                        if (ot.valid.length > 0) {
-                            const groupedOtPdf = [];
-                            const mapOtPdf = new Map();
-                            ot.valid.forEach(e => {
-                                if (!mapOtPdf.has(e.dateKey)) {
-                                    const g = { dateKey: e.dateKey, hours: ot.byDateHours.get(e.dateKey) ?? e.hours, items: [] };
-                                    mapOtPdf.set(e.dateKey, g);
-                                    groupedOtPdf.push(g);
+                        const otPdfGroups = [];
+                        const otPdfMap = new Map();
+                        ot.valid.forEach(entry => {
+                            if (!otPdfMap.has(entry.dateKey)) {
+                                const grp = {
+                                    dateKey: entry.dateKey,
+                                    hours: ot.byDateHours.get(entry.dateKey) ?? entry.hours,
+                                    items: []
+                                };
+                                otPdfMap.set(entry.dateKey, grp);
+                                otPdfGroups.push(grp);
+                            }
+                            otPdfMap.get(entry.dateKey).items.push(entry);
+                        });
+                        otPdfGroups.forEach((grp, gIdx) => {
+                            const span = grp.items.length;
+                            const dateDisp = grp.dateKey ? formatDateDisplay(parseDateKey(grp.dateKey), dateFmt) : '';
+                            grp.items.forEach((entry, iIdx) => {
+                                const jiraUrl = entry.jira ? buildJiraUrl(entry.jira) : '';
+                                const hasLink = jiraUrl && /^https?:\/\//i.test(jiraUrl);
+                                const row = [];
+                                if (iIdx === 0) {
+                                    row.push({ content: String(gIdx + 1), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
+                                    row.push({ content: dateDisp, rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
                                 }
-                                mapOtPdf.get(e.dateKey).items.push(e);
+                                row.push({ content: entry.description || '', styles: { halign: 'left', valign: 'middle' } });
+                                if (iIdx === 0) {
+                                    row.push({ content: String(grp.hours), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
+                                }
+                                row.push({ content: entry.jira || '', jiraUrl: hasLink ? jiraUrl : '', styles: { halign: 'center', valign: 'middle', fontSize: 6.5 } });
+                                row.push({ content: '', styles: { halign: 'center' } });
+                                row.push({ content: entry.ref || '', styles: { halign: 'center', valign: 'middle' } });
+                                otRows.push(row);
                             });
+                        });
 
-                            groupedOtPdf.forEach((grp, gIdx) => {
-                                const span = grp.items.length;
-                                const dDisp = formatDateDisplay(parseDateKey(grp.dateKey), dateFmt);
-                                grp.items.forEach((e, iIdx) => {
-                                    const row = [];
-                                    if (iIdx === 0) {
-                                        row.push({ content: String(gIdx + 1), rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
-                                        row.push({ content: dDisp, rowSpan: span, styles: { halign: 'center', valign: 'middle' } });
-                                    }
-                                    row.push({ content: e.description || '', styles: { halign: 'left', valign: 'middle' } });
-                                    if (iIdx === 0) {
-                                        row.push({ content: String(grp.hours), rowSpan: span, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold' } });
-                                    }
-                                    row.push({ content: e.jira ? (buildJiraUrl(e.jira) || e.jira) : '', styles: { halign: 'center', valign: 'middle' } });
-                                    row.push({ content: '', styles: { halign: 'center', valign: 'middle' } });
-                                    row.push({ content: e.ref || '', styles: { halign: 'center', valign: 'middle' } });
-                                    otRows.push(row);
-                                });
-                            });
-                        } else {
-                            otRows.push(
-                                ['1', '', '', '', '', '', ''],
-                                ['2', '', '', '', '', '', ''],
-                                ['3', '', '', '', '', '', '']
-                            );
-                        }
-
-                        otRows.push([
-                            { content: 'Total Hours Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                            { content: String(ot.totalHours), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                            { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
-                        ]);
-                        otRows.push([
-                            { content: 'Total Days Overtime', colSpan: 3, styles: { halign: 'right', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                            { content: String(ot.totalDays), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                            { content: '', colSpan: 3, styles: { fillColor: [217, 225, 242] } }
-                        ]);
-
+                        const recapStartY = noteY + 5.5;
                         doc.autoTable({
                             startY: nextY + 6,
                             margin: { left: marginX, right: marginX },
@@ -2979,380 +3014,22 @@
                                 4: { cellWidth: 67 },
                                 5: { cellWidth: 28 },
                                 6: { cellWidth: 24 }
-                            }
-                        });
-
-                        let sigY = doc.lastAutoTable.finalY + 4.5;
-                        if (sigY > 168) {
-                            doc.addPage();
-                            sigY = 14;
-                        }
-
-                        doc.autoTable({
-                            startY: sigY,
-                            margin: { left: marginX },
-                            tableWidth: 66,
-                            theme: 'grid',
-                            head: [['RECAP', 'Hours', 'Days']],
-                            body: [
-                                ['REG - Work Hours', String(totalHr), String(totalMd)],
-                                ['OT - Over Time', String(ot.totalHours), String(ot.totalDays)],
-                                [
-                                    { content: 'TOTAL', styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: String(grandHr), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: String(grandMd), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } }
-                                ]
-                            ],
-                            styles: {
-                                font: 'helvetica',
-                                fontSize: 6.5,
-                                cellPadding: { top: 0.9, bottom: 0.9, left: 1.2, right: 1.2 },
-                                minCellHeight: 0,
-                                lineColor: [0, 0, 0],
-                                lineWidth: 0.18,
-                                textColor: [0, 0, 0]
                             },
-                            headStyles: {
-                                fillColor: [217, 225, 242],
-                                textColor: [0, 0, 0],
-                                fontStyle: 'bold',
-                                halign: 'center'
-                            },
-                            columnStyles: {
-                                0: { cellWidth: 38 },
-                                1: { cellWidth: 14, halign: 'center' },
-                                2: { cellWidth: 14, halign: 'center' }
-                            }
-                        });
-
-                        const sx = 88;
-                        doc.setFontSize(7);
-                        doc.setFont('helvetica', 'bold');
-                        doc.text('I CERTIFY THAT THE ABOVE IS A TRUE RECORD OF MY TIME FOR THIS PERIOD', sx, sigY + 2);
-                        doc.text(`FROM ${cfg.monthFrom} TO ${cfg.monthTo}`, sx, sigY + 6);
-
-                        const colW = 48;
-                        const sLabels = ['Employee', 'Supervisor', 'Departemen Head'];
-                        const sNames = [cfg.employeeName, cfg.supervisor, cfg.deptHeadName];
-                        sLabels.forEach((lbl, i) => {
-                            const cx = sx + i * colW + colW / 2;
-                            doc.setFont('helvetica', 'bold');
-                            doc.text(lbl, cx, sigY + 12, { align: 'center' });
-                            doc.line(sx + i * colW, sigY + 28, sx + (i + 1) * colW, sigY + 28);
-                            if (i < 2) {
-                                doc.line(sx + (i + 1) * colW, sigY + 24.5, sx + (i + 1) * colW, sigY + 28);
-                            }
-                            doc.text(sNames[i], cx, sigY + 32, { align: 'center' });
-                            doc.setFont('helvetica', 'normal');
-                            doc.setFontSize(6.5);
-                            doc.text(cfg.signDate, cx, sigY + 36, { align: 'center' });
-                            doc.setFontSize(7);
-                        });
-
-                        doc.setDrawColor(0, 0, 0);
-                        doc.setLineWidth(0.25);
-                        doc.rect(pageW - marginX - 42, sigY, 42, 34);
-
-                        doc.save(filename);
-                        showToast(`File PDF (${filename}) berhasil diunduh.`);
-                        return;
-                    } catch (err) {
-                        console.error(err);
-                        showToast('Gagal membuat PDF Mandays: ' + (err.message || err), 'error');
-                        return;
-                    } finally {
-                        downloadPdfBtn.disabled = false;
-                        downloadPdfBtn.innerHTML = origHtml;
-                    }
-                }
-
-                // === TIMESHEET PDF (Vector jsPDF + AutoTable) ===
-                const targetEl = previewPanelTimesheet.firstElementChild;
-                if (window.jspdf && typeof window.jspdf.jsPDF === 'function' && targetEl) {
-                    const origHtml = downloadPdfBtn.innerHTML;
-                    try {
-                        downloadPdfBtn.disabled = true;
-                        downloadPdfBtn.textContent = 'Membuat PDF...';
-
-                        const { jsPDF } = window.jspdf;
-                        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-                        const pageW = doc.internal.pageSize.getWidth();
-                        const marginX = 9;
-                        const usableW = pageW - marginX * 2;
-
-                        const cfg = {
-                            companyName: document.getElementById('companyName').value.trim(),
-                            clientSite: document.getElementById('clientSite').value.trim(),
-                            workUnit: document.getElementById('workUnit').value.trim(),
-                            deptHeadName: document.getElementById('deptHeadName').value.trim(),
-                            supervisor: document.getElementById('supervisor').value.trim(),
-                            squad: document.getElementById('squad').value.trim(),
-                            employeeName: document.getElementById('employeeName').value.trim(),
-                            employeeNo: document.getElementById('employeeNo').value.trim(),
-                            monthFrom: document.getElementById('monthFrom').value.trim().toUpperCase(),
-                            monthTo: document.getElementById('monthTo').value.trim().toUpperCase(),
-                            signDate: document.getElementById('signDate').value.trim()
-                        };
-
-                        const leftLogo = customLogoLeftBase64 || createPegadaianLogoBase64();
-                        const rightLogo = customLogoRightBase64 || createPojLogoBase64();
-                        const leftExt = (customLogoLeftBase64 && customLogoLeftExt === 'jpeg') ? 'JPEG' : 'PNG';
-                        const rightExt = (customLogoRightBase64 && customLogoRightExt === 'jpeg') ? 'JPEG' : 'PNG';
-                        doc.addImage(leftLogo, leftExt, marginX, 7, 44, 11);
-                        doc.addImage(rightLogo, rightExt, pageW - marginX - 50, 7, 50, 10);
-
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(12);
-                        doc.text('REKAPITULASI PERHITUNGAN LEMBAR KERJA', pageW / 2, 12.5, { align: 'center' });
-                        doc.setFontSize(9.5);
-                        doc.text(cfg.companyName || 'PT Pesonna Optima Jasa', pageW / 2, 17.5, { align: 'center' });
-
-                        doc.setFontSize(7.5);
-                        const metaLeft = [
-                            ['Client Site', cfg.clientSite],
-                            ['Work Unit', cfg.workUnit],
-                            ['Dept. Head Name', cfg.deptHeadName],
-                            ['Supervisor', cfg.supervisor]
-                        ];
-                        const metaRight = [
-                            ['Squad', cfg.squad],
-                            ['Employee Name', cfg.employeeName],
-                            ['Employee No.', cfg.employeeNo],
-                            ['Month', `${cfg.monthFrom}        ${cfg.monthTo}`]
-                        ];
-                        let my = 24.5;
-                        doc.setDrawColor(0, 0, 0);
-                        doc.setLineWidth(0.2);
-                        for (let i = 0; i < 4; i++) {
-                            doc.setFont('helvetica', 'normal');
-                            doc.text(metaLeft[i][0], marginX, my);
-                            doc.text(':', marginX + 26, my);
-                            doc.text(metaLeft[i][1], marginX + 29, my);
-                            doc.line(marginX + 29, my + 0.9, 132, my + 0.9);
-
-                            const rx = 165;
-                            doc.text(metaRight[i][0], rx, my);
-                            doc.text(':', rx + 26, my);
-                            doc.setFont('helvetica', i === 3 ? 'bold' : 'normal');
-                            doc.text(metaRight[i][1], rx + 29, my);
-                            doc.line(rx + 29, my + 0.9, pageW - marginX, my + 0.9);
-                            my += 4.6;
-                        }
-
-                        const startStr = filterStartDateInput.value || minDateKey;
-                        const endStr = filterEndDateInput.value || maxDateKey;
-                        const otDateKeys = Array.from(ot.byDateHours.keys()).sort();
-                        let rangeStart = startStr;
-                        let rangeEnd = endStr;
-                        if (otDateKeys.length > 0) {
-                            if (!rangeStart || otDateKeys[0] < rangeStart) rangeStart = otDateKeys[0];
-                            if (!rangeEnd || otDateKeys[otDateKeys.length - 1] > rangeEnd) rangeEnd = otDateKeys[otDateKeys.length - 1];
-                        }
-
-                        const tsDates = [];
-                        if (rangeStart && rangeEnd) {
-                            const cur = parseDateKey(rangeStart);
-                            const endD = parseDateKey(rangeEnd);
-                            if (!isNaN(cur.getTime()) && !isNaN(endD.getTime()) && cur <= endD) {
-                                const diffDays = Math.floor((endD - cur) / 86400000) + 1;
-                                if (diffDays > 35) {
-                                    cur.setUTCDate(endD.getUTCDate() - 34);
-                                }
-                                while (cur <= endD && tsDates.length < 35) {
-                                    tsDates.push(new Date(cur.getTime()));
-                                    cur.setUTCDate(cur.getUTCDate() + 1);
-                                }
-                            }
-                        }
-
-                        const activeSet = new Set(groupedData.map(g => normalizeDateKey(g.dateKey)));
-                        const leaveInfo = getLeaveTotalsInRange(tsDates);
-                        const leaveMap = leaveInfo.map;
-
-                        const codeColW = 10;
-                        const labelColW = 27;
-                        const dayColW = tsDates.length > 0 ? (usableW - codeColW - labelColW) / tsDates.length : 8;
-
-                        const headRow = ['Date', ''].concat(tsDates.map(d => String(d.getUTCDate())));
-                        const tsCodes = [
-                            ['WH', '- Work Hours'],
-                            ['OT', '- Over Time'],
-                            ['H', '- Holidays'],
-                            ['AL', '- Annual Leave'],
-                            ['S', '- Sick Leave'],
-                            ['U', '- Unpaid Leave'],
-                            ['C', '- Comp. Off'],
-                            ['W', '- Weekend']
-                        ];
-
-                        let totalHours = 0;
-                        let totalDays = 0;
-                        const bodyRows = tsCodes.map(([code, label]) => {
-                            const row = [
-                                { content: code, styles: { halign: 'center', fontStyle: 'bold' } },
-                                { content: label, styles: { halign: 'left' } }
-                            ];
-                            tsDates.forEach(d => {
-                                const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
-                                const key = toDateKey(d);
-                                const otVal = ot.byDateHours.get(key);
-                                const lv = leaveMap.get(key);
-                                const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
-
-                                let text = '';
-                                let fillColor = isWk ? [241, 245, 249] : null;
-                                let textColor = [0, 0, 0];
-                                let fontStyle = 'normal';
-
-                                if (code === 'WH' && !isWk && !isBlocked && activeSet.has(key)) text = '8';
-                                if (code === 'OT' && typeof otVal === 'number' && otVal > 0) {
-                                    text = String(otVal);
-                                    fillColor = [254, 243, 199];
-                                    textColor = [146, 64, 14];
-                                    fontStyle = 'bold';
-                                }
-                                if (lv && lv.code === code && (code === 'H' || !isWk)) {
-                                    text = code;
-                                    fillColor = [254, 226, 226];
-                                    textColor = [190, 18, 60];
-                                    fontStyle = 'bold';
-                                }
-                                if (code === 'W' && isWk) text = 'W';
-
-                                const cellStyle = { halign: 'center', fontStyle, textColor };
-                                if (fillColor) cellStyle.fillColor = fillColor;
-                                row.push({ content: text, styles: cellStyle });
-                            });
-                            return row;
-                        });
-
-                        const totalRowCells = [
-                            { content: 'Total', colSpan: 2, styles: { halign: 'left', fontStyle: 'bold', fillColor: [217, 225, 242] } }
-                        ];
-                        tsDates.forEach(d => {
-                            const isWk = d.getUTCDay() === 0 || d.getUTCDay() === 6;
-                            const key = toDateKey(d);
-                            const lv = leaveMap.get(key);
-                            const isBlocked = lv && (lv.code === 'H' || (!isWk && ['S', 'AL', 'U', 'C'].includes(lv.code)));
-                            const wh = (!isWk && !isBlocked && activeSet.has(key)) ? 8 : 0;
-                            if (wh > 0) {
-                                totalHours += 8;
-                                totalDays += 1;
-                            }
-                            const otH = ot.byDateHours.get(key) || 0;
-                            const sum = wh + otH;
-                            totalRowCells.push({
-                                content: sum > 0 ? String(sum) : '',
-                                styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] }
-                            });
-                        });
-                        bodyRows.push(totalRowCells);
-
-                        const columnStyles = {
-                            0: { cellWidth: codeColW },
-                            1: { cellWidth: labelColW }
-                        };
-                        for (let i = 0; i < tsDates.length; i++) {
-                            columnStyles[2 + i] = { cellWidth: dayColW };
-                        }
-
-                        doc.autoTable({
-                            startY: 44.5,
-                            margin: { left: marginX, right: marginX },
-                            theme: 'grid',
-                            head: [headRow],
-                            body: bodyRows,
-                            styles: {
-                                font: 'helvetica',
-                                fontSize: 6.5,
-                                cellPadding: { top: 1.1, bottom: 1.1, left: 0.5, right: 0.5 },
-                                lineColor: [0, 0, 0],
-                                lineWidth: 0.18,
-                                textColor: [0, 0, 0],
-                                valign: 'middle'
-                            },
-                            headStyles: {
-                                fillColor: [217, 225, 242],
-                                textColor: [0, 0, 0],
-                                fontStyle: 'bold',
-                                halign: 'center',
-                                valign: 'middle'
-                            },
-                            columnStyles,
-                            didParseCell: (data) => {
-                                if (data.section === 'head' && data.column.index >= 2) {
-                                    const d = tsDates[data.column.index - 2];
-                                    if (d && (d.getUTCDay() === 0 || d.getUTCDay() === 6)) {
-                                        data.cell.styles.fillColor = [226, 232, 240];
+                            didDrawCell: (data) => {
+                                if (data.section === 'body' && data.column.index === 4) {
+                                    const linkUrl = String(data.cell.raw?.jiraUrl || '').trim();
+                                    if (linkUrl && /^https?:\/\//i.test(linkUrl)) {
+                                        doc.link(data.cell.x, data.cell.y, data.cell.width, data.cell.height, { url: linkUrl });
                                     }
                                 }
-                            }
-                        });
-
-                        let noteY = doc.lastAutoTable.finalY + 3.8;
-                        doc.setFont('helvetica', 'italic');
-                        doc.setFontSize(6.8);
-                        doc.text(
-                            'Please write the corresponding alphabets (AL for Annual Leave, S for Sick Leave, C for Comp Off, etc) against the appropriate date.',
-                            pageW / 2,
-                            noteY,
-                            { align: 'center' }
-                        );
-                        doc.setDrawColor(0, 0, 0);
-                        doc.setLineWidth(0.5);
-                        doc.line(marginX, noteY + 1.8, pageW - marginX, noteY + 1.8);
-
-                        const hStat = leaveInfo.stats.H || { hours: 0, days: 0 };
-                        const alStat = leaveInfo.stats.AL || { hours: 0, days: 0 };
-                        const sStat = leaveInfo.stats.S || { hours: 0, days: 0 };
-                        const uStat = leaveInfo.stats.U || { hours: 0, days: 0 };
-                        const cStat = leaveInfo.stats.C || { hours: 0, days: 0 };
-                        const grandHours = totalHours + ot.totalHours;
-                        const grandDays = Number((totalDays + ot.totalDays).toFixed(2));
-
-                        const recapStartY = noteY + 5.5;
-                        doc.autoTable({
-                            startY: recapStartY,
-                            margin: { left: marginX },
-                            tableWidth: 68,
-                            theme: 'grid',
-                            head: [['RECAP', 'HOURS', 'Days']],
-                            body: [
-                                ['WH  - Work Hours', String(totalHours), String(totalDays)],
-                                ['OT  - Over Time', String(ot.totalHours), String(ot.totalDays)],
-                                [
-                                    { content: 'H  - Holidays', styles: hStat.days > 0 ? { fillColor: [254, 226, 226], textColor: [190, 18, 60], fontStyle: 'bold' } : {} },
-                                    { content: hStat.hours ? String(hStat.hours) : '', styles: hStat.days > 0 ? { fillColor: [254, 226, 226], textColor: [190, 18, 60], fontStyle: 'bold' } : {} },
-                                    { content: String(hStat.days), styles: hStat.days > 0 ? { fillColor: [254, 226, 226], textColor: [190, 18, 60], fontStyle: 'bold' } : {} }
-                                ],
-                                ['AL  - Annual Leave', alStat.hours ? String(alStat.hours) : '', String(alStat.days)],
-                                ['S  - Sick Leave', sStat.hours ? String(sStat.hours) : '', String(sStat.days)],
-                                ['U  - Unpaid Leave', uStat.hours ? String(uStat.hours) : '', String(uStat.days)],
-                                ['C  - Comp. Off', cStat.hours ? String(cStat.hours) : '', String(cStat.days)],
-                                [
-                                    { content: 'TOTAL', styles: { fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: String(grandHours), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } },
-                                    { content: String(grandDays), styles: { halign: 'center', fontStyle: 'bold', fillColor: [217, 225, 242] } }
-                                ]
-                            ],
-                            styles: {
-                                font: 'helvetica',
-                                fontSize: 6.5,
-                                cellPadding: { top: 0.9, bottom: 0.9, left: 1.4, right: 1.4 },
-                                lineColor: [0, 0, 0],
-                                lineWidth: 0.18,
-                                textColor: [0, 0, 0]
                             },
-                            headStyles: {
-                                fillColor: [217, 225, 242],
-                                textColor: [0, 0, 0],
-                                fontStyle: 'bold',
-                                halign: 'center'
-                            },
-                            columnStyles: {
-                                0: { cellWidth: 40 },
-                                1: { cellWidth: 15, halign: 'center' },
-                                2: { cellWidth: 13, halign: 'center' }
+                            didParseCell: (data) => {
+                                if (data.section === 'body' && data.column.index === 4) {
+                                    const linkUrl = String(data.cell.raw?.jiraUrl || '').trim();
+                                    if (linkUrl && /^https?:\/\//i.test(linkUrl)) {
+                                        data.cell.styles.textColor = [5, 99, 193];
+                                    }
+                                }
                             }
                         });
 
@@ -3878,7 +3555,7 @@
                         ws.mergeCells(curRow, 22, curRow, 29);
                         const linkCell = ws.getCell(curRow, 22);
                         if (url && /^https?:\/\//i.test(url)) {
-                            linkCell.value = { text: url, hyperlink: url };
+                            linkCell.value = { text: item.issueKey || url, hyperlink: url };
                             linkCell.font = { name: 'Calibri', size: 9, color: { argb: 'FF0563C1' }, underline: true };
                         } else {
                             linkCell.value = item.issueKey || '';
@@ -3995,8 +3672,16 @@
                         applyRowBorder(ws, curRow, 4, 18, thinBorder);
 
                         ws.mergeCells(curRow, 22, curRow, 29);
-                        ws.getCell(curRow, 22).value = entry.jira ? (buildJiraUrl(entry.jira) || entry.jira) : '';
-                        ws.getCell(curRow, 22).alignment = { horizontal: 'center', vertical: 'middle' };
+                        const otUrl = entry.jira ? buildJiraUrl(entry.jira) : '';
+                        const otLinkCell = ws.getCell(curRow, 22);
+                        if (otUrl && /^https?:\/\//i.test(otUrl)) {
+                            otLinkCell.value = { text: entry.jira || otUrl, hyperlink: otUrl };
+                            otLinkCell.font = { name: 'Calibri', size: 9, color: { argb: 'FF0563C1' }, underline: true };
+                        } else {
+                            otLinkCell.value = entry.jira || '';
+                            otLinkCell.font = { name: 'Calibri', size: 9 };
+                        }
+                        otLinkCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
                         applyRowBorder(ws, curRow, 22, 29, thinBorder);
 
                         ws.mergeCells(curRow, 30, curRow, 33); applyRowBorder(ws, curRow, 30, 33, thinBorder);
@@ -4168,14 +3853,18 @@
         [
             'companyName', 'clientSite', 'workUnit', 'deptHeadName',
             'supervisor', 'squad', 'employeeName', 'employeeNo',
-            'monthFrom', 'monthTo', 'signDate'
+            'monthFrom', 'monthTo', 'signDate', 'jiraUrlPrefix'
         ].forEach(id => {
             const el = document.getElementById(id);
             if (el) {
                 el.addEventListener('input', () => {
-                    if (groupedData.length > 0) {
-                        renderMandaysMetaAndRecap();
-                        renderTimesheetPreview();
+                    if (groupedData.length > 0 || overtimeEntries.length > 0) {
+                        if (id === 'jiraUrlPrefix') {
+                            renderPreview();
+                        } else {
+                            renderMandaysMetaAndRecap();
+                            renderTimesheetPreview();
+                        }
                     }
                 });
             }
